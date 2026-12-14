@@ -1,0 +1,300 @@
+"""Decide what validating, onboarding and deleting mean for a repository snapshot.
+
+Pure functions only: each operation returns a plan of files to write and folders to remove,
+or raises ``RefusedError`` before anything has been touched.
+"""
+
+import io
+import re
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+
+import templates
+from codeowners import CODEOWNERS, build_codeowners
+from registry import (
+    DOMAIN_REGISTRY,
+    PLATFORM_FOLDERS,
+    RESERVED_DOMAIN,
+    TASK_REGISTRY,
+    Registry,
+    Snapshot,
+    check_structure,
+    is_slug,
+    parse_ownership,
+    parse_registry,
+)
+from ruamel.yaml import YAML
+from ruamel.yaml.scalarstring import DoubleQuotedScalarString
+
+REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
+
+
+class RefusedError(Exception):
+    """Raised when an operation must not go ahead; nothing has been changed."""
+
+    def __init__(self, reasons: Sequence[str]) -> None:
+        """Keep every reason, so they can all be reported at once."""
+        super().__init__("\n".join(reasons))
+        self.reasons = tuple(reasons)
+
+
+@dataclass(frozen=True)
+class Plan:
+    """Changes to make to the repository."""
+
+    writes: Mapping[str, str] = field(default_factory=dict)
+    removes: tuple[str, ...] = ()
+
+
+def validate(files: Snapshot) -> list[str]:
+    """Return every inconsistency between the registries and the repository.
+
+    Args:
+        files: Repository snapshot.
+
+    Returns:
+        One message per problem. Empty if the repository is consistent.
+    """
+    registry, registry_problems = parse_registry(files)
+    declared, ownership_problems = parse_ownership(files, registry)
+    problems = registry_problems + ownership_problems + check_structure(files, registry)
+    # Code owners built from unreadable input would only add a confusing second message.
+    readable = not registry_problems and not ownership_problems
+    if readable and files.get(CODEOWNERS) != build_codeowners(registry, declared):
+        problems.append(f"{CODEOWNERS}: out of date (run '{REGENERATE}')")
+    return problems
+
+
+def plan_codeowners(files: Snapshot) -> Plan:
+    """Plan regenerating the code owners file.
+
+    Raises:
+        RefusedError: If a registry or ownership file has problems.
+    """
+    registry, declared = _load(files)
+    return _plan(files, {CODEOWNERS: build_codeowners(registry, declared)})
+
+
+def plan_sync(files: Snapshot) -> Plan:
+    """Plan creating missing domain folders and regenerating code owners.
+
+    Raises:
+        RefusedError: If a registry or ownership file has problems.
+    """
+    registry, declared = _load(files)
+    writes = {CODEOWNERS: build_codeowners(registry, declared)}
+    for location in registry.locations():
+        for slug, domain in registry.domains.items():
+            folder = f"{location}/{slug}"
+            if not any(path.startswith(f"{folder}/") for path in files):
+                writes[f"{folder}/README.md"] = templates.domain_folder_readme(
+                    folder, slug, domain.name
+                )
+    return _plan(files, writes)
+
+
+def plan_onboard_domain(
+    files: Snapshot,
+    slug: str,
+    *,
+    name: str,
+    description: str,
+    business_owners: Sequence[str],
+    code_owners: Sequence[str],
+    occupied: Collection[str] = (),
+) -> Plan:
+    """Plan registering a domain with its documentation and task folders.
+
+    Args:
+        files: Repository snapshot.
+        slug: New identifier.
+        name: Display name.
+        description: What the domain covers.
+        business_owners: Role names.
+        code_owners: GitHub handles.
+        occupied: Target folders that already hold files.
+
+    Raises:
+        RefusedError: If the identifier is taken or invalid, or the details are incomplete.
+    """
+    registry, _ = _load(files)
+    _require_new(slug, registry.domains, DOMAIN_REGISTRY)
+    if taken := [path for path in registry.domain_paths(slug) if path in occupied]:
+        raise RefusedError([f"{path}/ already has content" for path in taken])
+
+    entry = {
+        "name": name,
+        "description": description,
+        "business_owners": list(business_owners),
+        "code_owners": [DoubleQuotedScalarString(owner) for owner in code_owners],
+    }
+    text = _edit_yaml(files[DOMAIN_REGISTRY], lambda data: data["domains"].update({slug: entry}))
+    writes = {DOMAIN_REGISTRY: text, **templates.domain_documents(slug, name)}
+    for location in registry.locations():
+        folder = f"{location}/{slug}"
+        writes[f"{folder}/README.md"] = templates.domain_folder_readme(folder, slug, name)
+    return _with_codeowners(files, writes)
+
+
+def plan_onboard_task(
+    files: Snapshot,
+    slug: str,
+    *,
+    description: str,
+    domain_folders: Sequence[str],
+    exists: bool = False,
+) -> Plan:
+    """Plan registering a task with its folder, documentation and domain folders.
+
+    Args:
+        files: Repository snapshot.
+        slug: New identifier, which is also the folder name.
+        description: What belongs in the task.
+        domain_folders: Where domain folders go inside it. Empty for none.
+        exists: Whether the folder or its documentation folder is already there.
+
+    Raises:
+        RefusedError: If the identifier is taken or invalid, or the details are incomplete.
+    """
+    registry, _ = _load(files)
+    _require_new(slug, registry.tasks, TASK_REGISTRY)
+    if slug in PLATFORM_FOLDERS:
+        raise RefusedError([f"'{slug}' is a platform folder"])
+    if exists:
+        raise RefusedError([f"{slug}/ or tasks/{slug}/ already exists"])
+    if not description.strip():
+        raise RefusedError(["a description is required"])
+
+    entry = {"domain_folders": list(domain_folders)}
+    text = _edit_yaml(files[TASK_REGISTRY], lambda data: data["tasks"].update({slug: entry}))
+    title = slug.replace("-", " ").capitalize()
+    writes = {
+        TASK_REGISTRY: text,
+        f"{slug}/README.md": templates.task_folder_readme(title, description),
+        f"tasks/{slug}/README.md": templates.task_document(slug, title),
+    }
+    updated, problems = parse_registry({**files, **writes})
+    if problems:
+        raise RefusedError(problems)
+    for location in updated.tasks[slug].locations():
+        for domain_slug, domain in updated.domains.items():
+            folder = f"{location}/{domain_slug}"
+            writes[f"{folder}/README.md"] = templates.domain_folder_readme(
+                folder, domain_slug, domain.name
+            )
+    return _with_codeowners(files, writes)
+
+
+def plan_delete_domain(files: Snapshot, slug: str) -> Plan:
+    """Plan removing a domain, its documentation and its task folders.
+
+    Args:
+        files: Repository snapshot.
+        slug: Domain to remove.
+
+    Raises:
+        RefusedError: If the domain is unknown or reserved, or anything outside it depends on it.
+    """
+    registry, declared = _load(files)
+    if slug not in registry.domains:
+        raise RefusedError([f"'{slug}' is not a registered domain"])
+    if slug == RESERVED_DOMAIN or registry.domains[slug].reserved:
+        raise RefusedError([f"'{slug}' is reserved and cannot be deleted"])
+
+    targets = registry.domain_paths(slug)
+    outside = _outside(files, targets)
+    blockers = [
+        f"{path}: declares '{slug}' as a secondary domain"
+        for path, secondaries in declared.items()
+        if path in outside and slug in secondaries
+    ]
+    paths = "|".join(map(re.escape, targets))
+    blockers += _references(outside, rf"(?<![\w-])(?:{paths})(?![\w-])")
+    if blockers:
+        raise RefusedError(blockers)
+
+    text = _edit_yaml(files[DOMAIN_REGISTRY], lambda data: data["domains"].pop(slug))
+    return _with_codeowners(files, {DOMAIN_REGISTRY: text}, targets)
+
+
+def plan_delete_task(files: Snapshot, slug: str) -> Plan:
+    """Plan removing a task, its documentation and its folder.
+
+    Args:
+        files: Repository snapshot.
+        slug: Task to remove.
+
+    Raises:
+        RefusedError: If the task is unknown or anything outside it refers to its paths.
+    """
+    registry, _ = _load(files)
+    if slug not in registry.tasks:
+        raise RefusedError([f"'{slug}' is not a registered task"])
+
+    targets = (slug, f"tasks/{slug}")
+    name = re.escape(slug)
+    pattern = rf"(?<![\w-])(?:tasks/{name}(?![\w-])|{name}/)"
+    if blockers := _references(_outside(files, targets), pattern):
+        raise RefusedError(blockers)
+
+    text = _edit_yaml(files[TASK_REGISTRY], lambda data: data["tasks"].pop(slug))
+    return _with_codeowners(files, {TASK_REGISTRY: text}, targets)
+
+
+def _load(files: Snapshot) -> tuple[Registry, dict[str, list[str]]]:
+    # An unreadable ownership file may hide a dependency, so it stops every change.
+    registry, problems = parse_registry(files)
+    declared, ownership_problems = parse_ownership(files, registry)
+    if problems or ownership_problems:
+        raise RefusedError(problems + ownership_problems)
+    return registry, declared
+
+
+def _require_new(slug: str, registered: Collection[str], registry_path: str) -> None:
+    if not is_slug(slug):
+        raise RefusedError([f"'{slug}' must be lowercase words joined by hyphens"])
+    if slug in registered:
+        raise RefusedError([f"'{slug}' is already in {registry_path}"])
+
+
+def _outside(files: Snapshot, folders: Sequence[str]) -> dict[str, str]:
+    prefixes = tuple(f"{folder}/" for folder in folders)
+    return {path: text for path, text in files.items() if not path.startswith(prefixes)}
+
+
+def _references(files: Snapshot, pattern: str) -> list[str]:
+    found = []
+    compiled = re.compile(pattern)
+    for path, text in sorted(files.items()):
+        if path == CODEOWNERS:
+            continue
+        for number, line in enumerate(text.splitlines(), start=1):
+            if match := compiled.search(line):
+                found.append(f"{path}:{number}: refers to {match[0]}")
+    return found
+
+
+def _with_codeowners(
+    files: Snapshot, writes: dict[str, str], removes: tuple[str, ...] = ()
+) -> Plan:
+    result = {**_outside(files, removes), **writes}
+    registry, declared = _load(result)
+    return _plan(files, {**writes, CODEOWNERS: build_codeowners(registry, declared)}, removes)
+
+
+def _plan(files: Snapshot, writes: Mapping[str, str], removes: tuple[str, ...] = ()) -> Plan:
+    changed = {path: text for path, text in writes.items() if files.get(path) != text}
+    return Plan(changed, removes)
+
+
+def _edit_yaml(text: str, edit: Callable[[dict], object]) -> str:
+    """Change a YAML document while keeping its comments, quoting and layout."""
+    yaml = YAML()
+    yaml.preserve_quotes = True
+    yaml.width = 100
+    yaml.indent(mapping=2, sequence=4, offset=2)
+    data = yaml.load(text)
+    edit(data)
+    output = io.StringIO()
+    yaml.dump(data, output)
+    return output.getvalue()

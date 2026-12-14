@@ -1,0 +1,25 @@
+# Task folders, and where in each one the domain folders belong.
+# An empty list means the task is not organized by domain.
+tasks:
+  data-ingestion:
+    domain_folders: []
+  data-modeling:
+    domain_folders: []
+  semantic-modeling:
+    domain_folders: []
+  business-intelligence:
+    domain_folders:
+      - dashboards
+      - write-tools
+  data-analysis:
+    domain_folders:
+      - .
+  data-pulls:
+    domain_folders:
+      - .
+  predictive-modeling:
+    domain_folders:
+      - rule-engines
+  reverse-etl:
+    domain_folders:
+      - spreadsheets
