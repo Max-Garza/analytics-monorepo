@@ -3,6 +3,7 @@ name: analytics
 version: "1.0.0"
 profile: analytics
 model-paths: [models]
+seed-paths: [seeds]
 target-path: target
 clean-targets: [target]
 macro-paths: [macros]
@@ -19,6 +20,10 @@ models:
     marts:
       +materialized: table
       +schema: marts
+
+seeds:
+  analytics:
+    +schema: seeds
 
 flags:
   send_anonymous_usage_stats: false

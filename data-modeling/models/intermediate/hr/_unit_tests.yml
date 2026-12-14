@@ -46,3 +46,65 @@ unit_tests:
         - {application_id: A2, employee_id: E2, match_method: name_and_start_date}
         - {application_id: A3, employee_id: null, match_method: null}
         - {application_id: A4, employee_id: null, match_method: null}
+
+  - name: retired_codes_are_replaced_from_retirement
+    description: Only a mapped code, and only on states that began once the unit was retired.
+    model: int_assignment_history
+    given:
+      - input: ref('stg_hris__job_assignment')
+        rows:
+          - {assignment_id: A1, employee_id: E1, effective_date: 2024-03-31,
+             org_unit_code: OLD, location_text: here}
+          - {assignment_id: A2, employee_id: E1, effective_date: 2024-04-01,
+             org_unit_code: OLD, location_text: here}
+          - {assignment_id: A3, employee_id: E2, effective_date: 2024-05-01,
+             org_unit_code: UNMAPPED, location_text: here}
+      - input: ref('int_location_alias')
+        rows:
+          - {location_text: here, location_code: L1}
+      - input: ref('int_org_unit_successor')
+        rows:
+          - {retired_org_unit_code: OLD, successor_org_unit_code: NEW, retired_date: 2024-04-01}
+    expect:
+      rows:
+        - {assignment_id: A1, org_unit_code: OLD, recorded_org_unit_code: OLD}
+        - {assignment_id: A2, org_unit_code: NEW, recorded_org_unit_code: OLD}
+        - {assignment_id: A3, org_unit_code: UNMAPPED, recorded_org_unit_code: UNMAPPED}
+
+  - name: requisitions_are_attributed_to_successors
+    description: The date the requisition opened decides, not the date of the application.
+    model: fct_application
+    given:
+      - input: ref('dim_date')
+        rows:
+          - {date_day: 2026-11-30}
+      - input: ref('stg_ats__application')
+        rows:
+          - {application_id: A1, requisition_id: R1}
+          - {application_id: A2, requisition_id: R2}
+          - {application_id: A3, requisition_id: R3}
+      - input: ref('stg_ats__requisition')
+        rows:
+          - {requisition_id: R1, org_unit_code: OLD, opened_date: 2024-03-31,
+             location_text: here}
+          - {requisition_id: R2, org_unit_code: OLD, opened_date: 2024-04-01,
+             location_text: here}
+          - {requisition_id: R3, org_unit_code: UNMAPPED, opened_date: 2024-05-01,
+             location_text: here}
+      - input: ref('int_location_alias')
+        rows:
+          - {location_text: here, location_code: L1}
+      - input: ref('int_org_unit_successor')
+        rows:
+          - {retired_org_unit_code: OLD, successor_org_unit_code: NEW, retired_date: 2024-04-01}
+      - input: ref('int_application_stage')
+        rows: []
+      - input: ref('int_hire_match')
+        rows: []
+      - input: ref('int_employment')
+        rows: []
+    expect:
+      rows:
+        - {application_id: A1, org_unit_code: OLD}
+        - {application_id: A2, org_unit_code: NEW}
+        - {application_id: A3, org_unit_code: UNMAPPED}

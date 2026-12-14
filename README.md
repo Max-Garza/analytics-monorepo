@@ -4,8 +4,9 @@ A demonstration of how to structure and scale an analytics monorepo. The demo is
 small: the structure is the point, and your warehouse and tools will probably differ.
 
 It is being built in stages. So far it has the layout, the engineering foundation, the domain
-and task registries, the synthetic source data and the pipeline from that data to shared
-metrics; dashboards, analyses and other consumers are still to come.
+and task registries, the synthetic source data, the pipeline from that data to shared metrics,
+templates for Streamlit apps and a first write tool; dashboards, analyses and other consumers
+are still to come.
 
 ## Conventions and example tools
 
@@ -66,6 +67,13 @@ models](data-modeling/README.md) and, only if all of that succeeds, publishes ea
 
 ```sh
 uv run python analytics-platform/scripts/pipeline.py serve
+```
+
+[Dashboards and write tools](business-intelligence/README.md) are Streamlit apps, run on this
+machine only. For example:
+
+```sh
+uv run python -m streamlit run business-intelligence/templates/dashboard/app.py
 ```
 
 ## Workflow

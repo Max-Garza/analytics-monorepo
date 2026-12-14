@@ -13,7 +13,11 @@ import pipeline
 
 SCALE = "0.1"
 # Checks that need a build live in these folders, inside the domain folders they cover.
-CHECK_FOLDERS = ("data-modeling/models/*/*/tests", "semantic-modeling/model/*/*/tests")
+CHECK_FOLDERS = (
+    "data-modeling/models/*/*/tests",
+    "semantic-modeling/model/*/*/tests",
+    "business-intelligence/write-tools/*/*/tests",
+)
 
 
 def metadata_problems(cubes: Sequence[Mapping]) -> list[str]:
