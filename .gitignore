@@ -1,0 +1,41 @@
+# Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Data files
+*.duckdb
+*.duckdb.wal
+*.parquet
+
+# Secrets
+.env
+.env.*
+!.env.example
+secrets.toml
+*.pem
+*.key
+
+# Local Claude settings
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Maintainer planning files, kept local and not published
+/openspec/
+/ROADMAP.md
+spec_component.md
+*.local.md
+
+# OpenSpec skills (other shared Claude skills can still be committed)
+.claude/skills/openspec*/
+.agents/skills/openspec*/
+.agents/skills/.openspec-target
+
+# Empty placeholder until the platform plugin is built
+/analytics-platform/claude-plugins/
