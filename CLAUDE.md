@@ -7,3 +7,9 @@ This repository demonstrates how to structure and scale an analytics monorepo. T
 belongs there.
 
 Prefer deterministic scripts over AI for any task a script can do.
+
+## Engineering standards
+
+Follow these when writing or reviewing code:
+
+@analytics-platform/docs/engineering-standards.md

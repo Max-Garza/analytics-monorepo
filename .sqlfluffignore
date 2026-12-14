@@ -1,0 +1,5 @@
+# SQLFluff does not read .gitignore, so skip installed packages and build output here.
+.venv/
+venv/
+build/
+dist/
