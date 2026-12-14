@@ -43,6 +43,6 @@ Rates and sizes are in [`settings.py`](src/data_generation/settings.py) and colu
 2. Run the check command. It measures every drop-off and problem, and fails if the data changed
    until you record the new fingerprint in
    [`test_determinism.py`](tests/test_determinism.py).
-3. Rerun the analyses whose committed findings quote the data, and update those notes.
+3. Rerun the analyses and rule engines whose committed notes quote the data, and update them.
 
 The generator stays whole when the demo is cleared, so the data can always be made again.

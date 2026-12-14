@@ -4,8 +4,8 @@ What belongs in this task is described in [its folder](../../predictive-modeling
 
 ## Tools and architecture
 
-Python, with one folder per sub-task type. So far only `rule-engines`.
-Not built yet.
+Python, with one folder per sub-task type. So far only `rule-engines`,
+in pandas over the published marts.
 
 ## Development and approval
 
