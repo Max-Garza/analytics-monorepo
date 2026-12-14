@@ -20,6 +20,8 @@ CHECK_FOLDERS = (
     "business-intelligence/write-tools/*/*/tests",
     "data-analysis/*/*/tests",
     "data-pulls/*/*/tests",
+    "predictive-modeling/rule-engines/*/*/tests",
+    "reverse-etl/spreadsheets/*/*/tests",
 )
 
 

@@ -5,6 +5,7 @@ was true, not what the system showed at the time.
 """
 
 import pandas as pd
+from analytics_data.history import drop_replaced, whole_months
 
 # The analysis stops here, so that later months can score a rule built on its findings.
 LAST_MONTH = pd.Timestamp("2024-12-01")
@@ -33,12 +34,6 @@ FACTORS = {
 }
 
 
-def whole_months(earlier: pd.Series, later: pd.Series) -> pd.Series:
-    """Count the complete months from one date to another."""
-    months = (later.dt.year - earlier.dt.year) * 12 + later.dt.month - earlier.dt.month
-    return months - (later.dt.day < earlier.dt.day)
-
-
 def _dates(frame: pd.DataFrame, *columns: str) -> pd.DataFrame:
     return frame.astype({column: "datetime64[ns]" for column in columns})
 
@@ -53,12 +48,6 @@ def _as_of(people: pd.DataFrame, history: pd.DataFrame) -> pd.DataFrame:
         right_on="effective_date",
         by="employee_id",
     ).drop(columns="effective_date")
-
-
-def _in_force(history: pd.DataFrame, identifier: str) -> pd.DataFrame:
-    """Drop entries replaced the same day, keeping the later of two."""
-    ordered = history.sort_values(["employee_id", "effective_date", identifier])
-    return ordered.drop_duplicates(["employee_id", "effective_date"], keep="last")
 
 
 def person_months(
@@ -91,8 +80,8 @@ def person_months(
     # Someone hired during a month was not there to be at risk for all of it.
     people = people[people["hire_date"] <= people["month_start"]]
 
-    jobs_held = _in_force(assignments, "assignment_id")
-    salaries = _in_force(compensation, "compensation_id")
+    jobs_held = drop_replaced(assignments, "assignment_id")
+    salaries = drop_replaced(compensation, "compensation_id")
     people = _as_of(people, jobs_held[["employee_id", "effective_date", "job_code"]])
     people = _as_of(people, salaries[["employee_id", "effective_date", "annual_salary"]])
     for reason, column in (("promotion", "promoted_on"), ("manager_change", "new_manager_on")):

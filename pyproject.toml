@@ -18,6 +18,8 @@ members = [
     "data-ingestion",
     "data-modeling",
     "data-pulls",
+    "predictive-modeling",
+    "reverse-etl",
 ]
 
 [tool.uv.sources]
@@ -30,6 +32,8 @@ data-generation = { workspace = true }
 data-ingestion = { workspace = true }
 data-modeling = { workspace = true }
 data-pulls = { workspace = true }
+predictive-modeling = { workspace = true }
+reverse-etl = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -42,8 +46,10 @@ dev = [
     "data-ingestion",
     "data-modeling",
     "data-pulls",
+    "predictive-modeling",
     "pre-commit",
     "pytest",
+    "reverse-etl",
     "ruamel-yaml>=0.19.1",
     "ruff",
     "sqlfluff",
