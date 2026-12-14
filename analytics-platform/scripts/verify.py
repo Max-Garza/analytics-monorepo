@@ -16,7 +16,10 @@ SCALE = "0.1"
 CHECK_FOLDERS = (
     "data-modeling/models/*/*/tests",
     "semantic-modeling/model/*/*/tests",
+    "business-intelligence/dashboards/*/*/tests",
     "business-intelligence/write-tools/*/*/tests",
+    "data-analysis/*/*/tests",
+    "data-pulls/*/*/tests",
 )
 
 

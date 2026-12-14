@@ -1,18 +1,8 @@
-"""Read published marts and save app files. Nothing here needs a running app."""
+"""Save app files. Nothing here needs a running app."""
 
-import os
-from collections.abc import Mapping
 from pathlib import Path
 
-import duckdb
 import pandas as pd
-from analytics_core import find_repo_root
-
-PUBLISHED_VARIABLE = "ANALYTICS_PUBLISHED"
-
-
-class MissingDataError(FileNotFoundError):
-    """Raised when a published mart does not exist, usually before the first pipeline run."""
 
 
 class SaveError(RuntimeError):
@@ -21,41 +11,6 @@ class SaveError(RuntimeError):
 
 class FileChangedError(SaveError):
     """Raised when a file is no longer what the app loaded, so saving would lose work."""
-
-
-def published_dir(environment: Mapping[str, str] = os.environ) -> Path:
-    """Return the folder of published marts.
-
-    Args:
-        environment: May name another folder in ``ANALYTICS_PUBLISHED``, as Cube's does.
-
-    Returns:
-        That folder, or ``data/published`` in the repository.
-    """
-    if folder := environment.get(PUBLISHED_VARIABLE):
-        return Path(folder)
-    return find_repo_root(Path(__file__)) / "data" / "published"
-
-
-def read_published(table: str, folder: Path) -> pd.DataFrame:
-    """Read one mart into memory, holding no file or database open afterwards.
-
-    Args:
-        table: Mart name, such as ``dim_date``.
-        folder: Folder of published marts.
-
-    Returns:
-        Every row of the mart.
-
-    Raises:
-        MissingDataError: If the mart has not been published.
-    """
-    path = folder / f"{table}.parquet"
-    if not path.is_file():
-        raise MissingDataError(f"{path} does not exist; run the pipeline first")
-    # An in-memory database: opening the warehouse would block the pipeline.
-    with duckdb.connect() as connection:
-        return connection.execute("select * from read_parquet(?)", [str(path)]).df()
 
 
 def read_text(path: Path) -> str:

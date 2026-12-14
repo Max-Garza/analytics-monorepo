@@ -8,8 +8,9 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+from analytics_data.published import published_dir
 from analytics_streamlit.session import bulk_editor, load_once
-from analytics_streamlit.storage import published_dir, read_text, save_csv
+from analytics_streamlit.storage import read_text, save_csv
 from sample_write_tool import rows_to_save, sample_rows
 
 

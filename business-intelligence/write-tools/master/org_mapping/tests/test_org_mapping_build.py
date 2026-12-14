@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from analytics_streamlit.storage import read_published
+from analytics_data.published import read_published
 from org_mapping_rules import retired_teams
 from streamlit.testing.v1 import AppTest
 

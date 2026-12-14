@@ -11,28 +11,37 @@ dependencies = []
 members = [
     "_data-generation",
     "analytics-platform/libs/analytics_core",
+    "analytics-platform/libs/analytics_data",
     "analytics-platform/libs/analytics_streamlit",
     "business-intelligence",
+    "data-analysis",
     "data-ingestion",
     "data-modeling",
+    "data-pulls",
 ]
 
 [tool.uv.sources]
 analytics-core = { workspace = true }
+analytics-data = { workspace = true }
 analytics-streamlit = { workspace = true }
 business-intelligence = { workspace = true }
+data-analysis = { workspace = true }
 data-generation = { workspace = true }
 data-ingestion = { workspace = true }
 data-modeling = { workspace = true }
+data-pulls = { workspace = true }
 
 [dependency-groups]
 dev = [
     "analytics-core",
+    "analytics-data",
     "analytics-streamlit",
     "business-intelligence",
+    "data-analysis",
     "data-generation",
     "data-ingestion",
     "data-modeling",
+    "data-pulls",
     "pre-commit",
     "pytest",
     "ruamel-yaml>=0.19.1",
