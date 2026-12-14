@@ -3,14 +3,15 @@
 A demonstration of how to structure and scale an analytics monorepo. The demo is deliberately
 small: the structure is the point, and your warehouse and tools will probably differ.
 
-It is being built in stages. So far it has the layout and engineering foundation; the domains,
-data, pipelines and consumers are still to come.
+It is being built in stages. So far it has the layout, the engineering foundation and the
+domain and task registries; the data, pipelines and consumers are still to come.
 
 ## Conventions and example tools
 
 The conventions are what to copy:
 
-- One top-level folder per task type, each organized by business domain.
+- One top-level folder per task type, organized by business domain where that fits.
+- Every piece of work has one primary owning domain and may declare others that depend on it.
 - Shared code and cross-team items live in `analytics-platform/`.
 - One set of quality standards and one check command for every folder.
 - Changes reach `main` only through a pull request with passing checks.
@@ -24,6 +25,8 @@ Ruff, SQLFluff, yamllint, pytest, pre-commit and GitHub Actions for development.
 | Folder | Work that belongs there |
 |---|---|
 | [`analytics-platform/`](analytics-platform/README.md) | Shared libraries, scripts, standards |
+| [`domains/`](domains/registry.yml) | Which business domains exist, who owns them, how they work |
+| [`tasks/`](tasks/registry.yml) | Which task folders exist and how each is organized |
 | [`data-ingestion/`](data-ingestion/README.md) | Source-to-warehouse pipelines |
 | [`data-modeling/`](data-modeling/README.md) | dbt models |
 | [`semantic-modeling/`](semantic-modeling/README.md) | Cube semantic layer |
@@ -66,6 +69,51 @@ uv run python analytics-platform/scripts/protect_main.py
 
 It requires one approving review. If you are the only maintainer, add `--approvals 0`.
 GitHub does not offer rulesets for private repositories on every plan.
+
+## Domains and ownership
+
+A domain is a distinct part of the business. This demo has `hr`, plus `master`, which is
+reserved for master data and shared concepts. [`domains/registry.yml`](domains/registry.yml)
+names each domain's owners, and [`tasks/registry.yml`](tasks/registry.yml) says where in each
+task folder the domain folders belong.
+
+Work lives in `<task>/<domain>/<work>/` (some tasks add a sub-type above the domain), and that
+domain is its primary owner. When another domain depends on it, add an `ownership.yml` to the
+work folder:
+
+```yaml
+secondary_domains:
+  - master
+```
+
+It applies to everything beneath that folder, unless a deeper `ownership.yml` replaces it.
+
+### Commands
+
+Run these as `uv run python analytics-platform/scripts/manage.py <command>`:
+
+| Command | What it does |
+|---|---|
+| `validate` | Lists every inconsistency. The check command runs the same validation |
+| `sync` | Creates missing domain folders and regenerates code owners |
+| `codeowners` | Regenerates `.github/CODEOWNERS`; run it after changing an `ownership.yml` |
+| `domain onboard <slug> --name <name> --description <text> --business-owner <role> --code-owner <@handle>` | Adds a domain and its folders |
+| `domain delete <slug>` | Lists what would be removed; add `--yes` to remove it |
+| `task onboard <slug> --description <text>` | Adds a task; see `--domain-folders` in its `--help` |
+| `task delete <slug>` | Lists what would be removed; add `--yes` to remove it |
+
+Deleting is refused while work elsewhere declares the domain as secondary, or a file elsewhere
+mentions one of its paths; the message names each line to change first. Only full paths are
+recognised, so a relative link such as `../<domain>/` is not caught. `master` cannot be deleted.
+
+### Copying this structure
+
+Replace the handles in `domains/registry.yml` with your own and run `codeowners`: GitHub
+ignores owners who have no access to the repository.
+
+Code owners are listed but their review is not required, because a single maintainer cannot
+approve their own pull request. With more than one maintainer, set `require_code_owner_review`
+to `True` in `analytics-platform/scripts/protect_main.py` and run that script again.
 
 ## Using the semantic model (suggested, not enforced)
 
