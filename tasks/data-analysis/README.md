@@ -4,8 +4,7 @@ What belongs in this task is described in [its folder](../../data-analysis/READM
 
 ## Tools and architecture
 
-Python and SQL.
-Not built yet.
+Python and SQL over the published marts, with pandas and matplotlib.
 
 ## Development and approval
 

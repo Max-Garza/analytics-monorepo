@@ -5,8 +5,8 @@ Copy this folder, then replace the sample data and the summary with your own.
 
 import pandas as pd
 import streamlit as st
+from analytics_data.published import MissingDataError
 from analytics_streamlit.session import load_once
-from analytics_streamlit.storage import MissingDataError
 from sample_dashboard import sample_rows, total_by_group
 
 

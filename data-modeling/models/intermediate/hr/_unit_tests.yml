@@ -108,3 +108,37 @@ unit_tests:
         - {application_id: A1, org_unit_code: OLD}
         - {application_id: A2, org_unit_code: NEW}
         - {application_id: A3, org_unit_code: UNMAPPED}
+
+  - name: the_later_of_two_salaries_on_one_day_applies
+    description: A review and a promotion can take effect together.
+    model: fct_compensation
+    given:
+      - input: ref('stg_hris__compensation')
+        rows:
+          - {compensation_id: C2, employee_id: E1, effective_date: 2024-04-01}
+          - {compensation_id: C1, employee_id: E1, effective_date: 2024-04-01}
+          - {compensation_id: C3, employee_id: E1, effective_date: 2025-04-01}
+    expect:
+      rows:
+        # An empty interval, so it never applies.
+        - {compensation_id: C1, next_effective_date: 2024-04-01}
+        - {compensation_id: C2, next_effective_date: 2025-04-01}
+        - {compensation_id: C3, next_effective_date: null}
+
+  - name: the_later_of_two_job_changes_on_one_day_applies
+    description: The same rule for job states.
+    model: int_assignment_history
+    given:
+      - input: ref('stg_hris__job_assignment')
+        rows:
+          - {assignment_id: A2, employee_id: E1, effective_date: 2024-05-01, location_text: here}
+          - {assignment_id: A1, employee_id: E1, effective_date: 2024-05-01, location_text: here}
+      - input: ref('int_location_alias')
+        rows:
+          - {location_text: here, location_code: L1}
+      - input: ref('int_org_unit_successor')
+        rows: []
+    expect:
+      rows:
+        - {assignment_id: A1, next_effective_date: 2024-05-01}
+        - {assignment_id: A2, next_effective_date: null}

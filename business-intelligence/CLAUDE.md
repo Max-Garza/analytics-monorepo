@@ -17,8 +17,8 @@ others that depend on it in an `ownership.yml`.
   and never tell the user to restart the app; reloading the page starts a new session.
 - **Save in bulk.** Edit through `bulk_editor`, which writes only when Save is pressed. Never
   write on each edit.
-- **Never open the warehouse.** It blocks the pipeline. Read published marts with
-  `read_published`, or ask Cube for business metrics.
+- **Never open the warehouse.** It blocks the pipeline. Read published marts, or ask Cube for
+  business metrics, both with `analytics-platform/libs/analytics_data/`.
 - **Keep decisions pure.** Put them in a module beside `app.py`, and keep `app.py` to reading,
   drawing and saving. Name the module after the app: tests import every app's modules into one
   process, so two called `core.py` would collide.

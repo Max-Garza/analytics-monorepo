@@ -4,8 +4,7 @@ What belongs in this task is described in [its folder](../../data-pulls/README.m
 
 ## Tools and architecture
 
-SQL.
-Not built yet.
+SQL over the published marts, each with a small Python runner.
 
 ## Development and approval
 

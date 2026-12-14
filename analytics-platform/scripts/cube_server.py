@@ -1,27 +1,21 @@
-"""Start, query and stop the local Cube server."""
+"""Start and stop the local Cube server. Querying it is in ``analytics_data.cube``."""
 
-import json
 import os
 import shutil
 import socket
 import subprocess
 import time
-import urllib.error
-import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-DEFAULT_PORT = 4000
+from analytics_data.cube import DEFAULT_PORT, CubeError, load, meta
+
+__all__ = ["DEFAULT_PORT", "CubeError", "load", "meta"]
 MINIMUM_NODE = 20
 START_SECONDS = 90
-QUERY_SECONDS = 120
 SERVER = "node_modules/@cubejs-backend/server/bin/server"
-
-
-class CubeError(RuntimeError):
-    """Raised when Cube cannot run or cannot answer."""
 
 
 def node_version(node: str) -> str:
@@ -136,47 +130,3 @@ def _wait_until_ready(url: str, process: subprocess.Popen, log: Path) -> None:
             time.sleep(0.5)
     tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-20:])
     raise CubeError(f"Cube did not start:\n{tail}")
-
-
-def request(url: str, path: str, parameters: Mapping[str, str] | None = None) -> dict:
-    """Call Cube's REST interface, waiting while it is still working on the answer.
-
-    Args:
-        url: The server's base URL.
-        path: Path under ``/cubejs-api/v1/``.
-        parameters: Query string values.
-
-    Returns:
-        The decoded reply.
-
-    Raises:
-        CubeError: With Cube's own message if it cannot answer.
-    """
-    address = f"{url}/cubejs-api/v1/{path}"
-    if parameters:
-        address += f"?{urllib.parse.urlencode(parameters)}"
-    deadline = time.monotonic() + QUERY_SECONDS
-    while True:
-        try:
-            with urllib.request.urlopen(address, timeout=QUERY_SECONDS) as reply:
-                body = json.load(reply)
-        except urllib.error.HTTPError as error:
-            raise CubeError(error.read().decode("utf-8", errors="replace")) from error
-        except OSError as error:
-            raise CubeError(f"cannot reach Cube at {url}: {error}") from error
-        if body.get("error") != "Continue wait":
-            if "error" in body:
-                raise CubeError(str(body["error"]))
-            return body
-        if time.monotonic() > deadline:
-            raise CubeError("the query did not finish in time")
-
-
-def load(url: str, query: Mapping) -> list[dict]:
-    """Run one query and return its rows."""
-    return request(url, "load", {"query": json.dumps(query)})["data"]
-
-
-def meta(url: str) -> list[dict]:
-    """Return every cube and view Cube serves, with its members."""
-    return request(url, "meta")["cubes"]

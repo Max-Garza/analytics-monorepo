@@ -24,6 +24,8 @@ The dbt project: staging, intermediate and mart models, with their tests and doc
 - Checks that need a finished build go in a `tests/` folder beside the models. They run when
   `ANALYTICS_BUILD` names a data folder.
 - No dbt packages are used, so there is nothing to download.
+- Published files have no access control, so think before adding a sensitive column to a mart.
+  The demo publishes synthetic salaries.
 
 ## Run dbt by hand
 

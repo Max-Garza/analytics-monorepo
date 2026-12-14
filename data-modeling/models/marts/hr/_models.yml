@@ -284,3 +284,111 @@ models:
         description: First day of that employment.
       - name: days_to_hire
         description: Days from applying to the first day of work.
+
+  - name: fct_job_assignment
+    description: >
+      One row per job state of an employment record. A state applies on a date from
+      effective_date up to, not including, next_effective_date. Org unit codes are resolved to
+      successors as elsewhere.
+    config:
+      group: hr
+      meta:
+        primary_domain: hr
+    columns:
+      - name: assignment_id
+        description: Identifier of the change.
+        data_tests:
+          - unique
+          - not_null
+      - name: employee_id
+        description: Employment record.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_employee')
+                field: employee_id
+      - name: effective_date
+        description: When the state began.
+        data_tests:
+          - not_null
+      - name: next_effective_date
+        description: When the next state began; empty for the latest.
+      - name: entered_date
+        description: When it was typed into the system, which can be weeks later.
+        data_tests:
+          - not_null
+      - name: org_unit_code
+        description: Org unit.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_org_unit')
+                field: org_unit_code
+      - name: job_code
+        description: Job.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_job')
+                field: job_code
+      - name: location_code
+        description: Location.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_location')
+                field: location_code
+      - name: manager_employee_id
+        description: Manager; empty for managers.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_employee')
+                field: employee_id
+      - name: change_reason
+        description: hire, promotion, manager_change or reorganization.
+
+  - name: fct_compensation
+    description: >
+      One row per salary of an employment record. Sensitive: published files have no access
+      control, which is acceptable only because this data is synthetic.
+    config:
+      group: hr
+      meta:
+        primary_domain: hr
+    columns:
+      - name: compensation_id
+        description: Identifier of the entry.
+        data_tests:
+          - unique
+          - not_null
+      - name: employee_id
+        description: Employment record.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_employee')
+                field: employee_id
+      - name: effective_date
+        description: When the salary took effect.
+        data_tests:
+          - not_null
+      - name: next_effective_date
+        description: When the next salary took effect; empty for the latest.
+      - name: entered_date
+        description: When it was typed into the system.
+        data_tests:
+          - not_null
+      - name: annual_salary
+        description: Yearly salary in whole currency units.
+        data_tests:
+          - not_null
+      - name: currency
+        description: Currency code.
+      - name: change_reason
+        description: hire, promotion or annual_review.
