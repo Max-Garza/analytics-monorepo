@@ -2,8 +2,8 @@
 
 Usage: ``uv run python analytics-platform/scripts/manage.py <command>``
 
-Run with ``--help`` for the commands. Deleting only lists what would happen unless ``--yes``
-is given.
+Run with ``--help`` for the commands. Deleting and clearing the demo only list what would
+happen unless ``--yes`` is given.
 """
 
 import argparse
@@ -52,6 +52,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="where domain folders go inside the task (default: '.'; give none for no domains)",
     )
 
+    demo = commands.add_parser("demo", help="clear the example content")
+    demo_actions = demo.add_subparsers(dest="action", required=True)
+    clear = demo_actions.add_parser(
+        "clear", help="remove the demo and reset master; lists only, without --yes"
+    )
+    clear.add_argument("--yes", action="store_true", help="apply it")
+
     for actions in (domain_actions, task_actions):
         delete = actions.add_parser("delete", help="remove it; lists only, without --yes")
         delete.add_argument("slug")
@@ -69,6 +76,8 @@ def plan_for(args: argparse.Namespace, root: Path, files: dict[str, str]) -> ope
         return operations.plan_sync(files)
     if args.command == "codeowners":
         return operations.plan_codeowners(files)
+    if args.command == "demo":
+        return operations.plan_clear_demo(files)
     if args.action == "delete":
         delete = (
             operations.plan_delete_domain
@@ -113,7 +122,7 @@ def run(args: argparse.Namespace, root: Path) -> int:
         return 1 if problems else 0
 
     plan = plan_for(args, root, files)
-    preview = getattr(args, "action", None) == "delete" and not args.yes
+    preview = getattr(args, "action", None) in ("delete", "clear") and not args.yes
     if plan.removes:
         print("Would remove:" if preview else "Removing:")
         for path, restorable in repository.files_to_remove(root, plan.removes).items():

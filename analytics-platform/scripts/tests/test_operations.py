@@ -205,3 +205,78 @@ def test_unknown_task_cannot_be_deleted(synced: dict[str, str]) -> None:
     assert "not a registered task" in refusal(
         lambda: operations.plan_delete_task(synced, "nothing")
     )
+
+
+# Built from parts: spelled out, it would be a reference that stops the demo being cleared.
+MASTER_SOURCE = "/".join(("domains", "master", "sources", "hub.md"))
+
+
+@pytest.fixture
+def demo(synced: dict[str, str]) -> dict[str, str]:
+    """A repository with the demo domain, another domain's work and work under master."""
+    onboard = operations.plan_onboard_domain(synced, operations.DEMO_DOMAIN, **BETA)
+    files = apply(synced, onboard)
+    files["domains/master/README.md"] = "# Master data\n\nOur process.\n"
+    files[MASTER_SOURCE] = "A source.\n"
+    files["reports/master/calendar/query.sql"] = "select 1;\n"
+    files["reports/hr/headcount/query.sql"] = "select 1;\n"
+    return files
+
+
+def test_clearing_the_demo_resets_master_and_keeps_the_rest(demo: dict[str, str]) -> None:
+    """The result is valid, and master holds only what a new domain starts with."""
+    plan = operations.plan_clear_demo(demo)
+    result = apply(demo, plan)
+
+    assert operations.validate(result) == []
+    assert not [path for path in result if "hr" in path.split("/")]
+    assert "reports/alpha/README.md" in result
+    assert "data" in plan.removes
+    assert sorted(path for path in result if "master" in path.split("/")) == [
+        "apps/screens/master/README.md",
+        "domains/master/README.md",
+        "domains/master/architecture-decisions.md",
+        "domains/master/process-decisions.md",
+        "reports/master/README.md",
+    ]
+    assert "Our process." not in result["domains/master/README.md"]
+
+
+def test_clearing_rewrites_unchanged_starting_files(demo: dict[str, str]) -> None:
+    """Their folders are removed, so they must be written even though nothing changed."""
+    plan = operations.plan_clear_demo(demo)
+
+    assert "reports/master/README.md" in plan.writes
+    assert "apps/screens/master/README.md" in plan.writes
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "reason"),
+    [
+        ("reports/alpha/ownership.yml", "secondary_domains: [hr]", "declares 'hr'"),
+        ("notes.md", "see reports/hr/headcount", "refers to reports/hr"),
+        ("notes.md", f"see {MASTER_SOURCE}", f"refers to {MASTER_SOURCE}"),
+        ("reports/alpha/q.sql", "-- reports/master/calendar", "refers to reports/master/calendar"),
+    ],
+)
+def test_clearing_is_refused_while_something_kept_depends_on_it(
+    demo: dict[str, str], path: str, text: str, reason: str
+) -> None:
+    """Declared owners and path references both count."""
+    demo[path] = text
+
+    assert reason in refusal(lambda: operations.plan_clear_demo(demo))
+
+
+def test_references_to_what_master_keeps_do_not_block(demo: dict[str, str]) -> None:
+    """A link to a starting document still works afterwards."""
+    demo["notes.md"] = "domains/master/README.md and reports/master"
+
+    assert operations.plan_clear_demo(demo).removes
+
+
+def test_clearing_twice_is_refused(demo: dict[str, str]) -> None:
+    """A second run must not wipe master work done since."""
+    result = apply(demo, operations.plan_clear_demo(demo))
+
+    assert "already cleared" in refusal(lambda: operations.plan_clear_demo(result))

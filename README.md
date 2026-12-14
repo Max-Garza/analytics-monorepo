@@ -3,8 +3,8 @@
 A demonstration of how to structure and scale an analytics monorepo. The demo is deliberately
 small: the structure is the point, and your warehouse and tools will probably differ.
 
-It is being built in stages. So far it has the layout, the engineering foundation and the
-domain and task registries; the data, pipelines and consumers are still to come.
+It is being built in stages. So far it has the layout, the engineering foundation, the domain
+and task registries and the synthetic source data; pipelines and consumers are still to come.
 
 ## Conventions and example tools
 
@@ -50,6 +50,12 @@ uv run pre-commit install
 uv run python analytics-platform/scripts/check.py
 ```
 
+Then generate the [source data](_data-generation/README.md):
+
+```sh
+uv run python -m data_generation generate
+```
+
 ## Workflow
 
 1. Create a feature branch: `git switch -c <name>`.
@@ -72,8 +78,8 @@ GitHub does not offer rulesets for private repositories on every plan.
 
 ## Domains and ownership
 
-A domain is a distinct part of the business. This demo has `hr`, plus `master`, which is
-reserved for master data and shared concepts. [`domains/registry.yml`](domains/registry.yml)
+A domain is a distinct part of the business. The demo ships with one, `hr`. Every repository
+also has `master`, which is reserved for master data and shared concepts. [`domains/registry.yml`](domains/registry.yml)
 names each domain's owners, and [`tasks/registry.yml`](tasks/registry.yml) says where in each
 task folder the domain folders belong.
 
@@ -101,10 +107,26 @@ Run these as `uv run python analytics-platform/scripts/manage.py <command>`:
 | `domain delete <slug>` | Lists what would be removed; add `--yes` to remove it |
 | `task onboard <slug> --description <text>` | Adds a task; see `--domain-folders` in its `--help` |
 | `task delete <slug>` | Lists what would be removed; add `--yes` to remove it |
+| `demo clear` | Lists what [clearing the demo](#clearing-the-demo) would change; add `--yes` to apply |
 
 Deleting is refused while work elsewhere declares the domain as secondary, or a file elsewhere
 mentions one of its paths; the message names each line to change first. Only full paths are
 recognised, so a relative link such as `../<domain>/` is not caught. `master` cannot be deleted.
+
+### Clearing the demo
+
+To start your own repository from this one:
+
+```sh
+uv run python analytics-platform/scripts/manage.py demo clear
+uv run python analytics-platform/scripts/manage.py demo clear --yes
+```
+
+The first lists the changes; the second applies them. It removes the `hr` domain with its
+documentation and work, resets `master` to what a newly added domain has, and deletes `data/`.
+The structure, the platform and the data generator are untouched, so you can still generate the
+demo data. It refuses once `hr` is gone, and while anything it would keep depends on what it
+would remove.
 
 ### Copying this structure
 

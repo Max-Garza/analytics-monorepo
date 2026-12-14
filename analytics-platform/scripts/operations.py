@@ -27,6 +27,11 @@ from ruamel.yaml import YAML
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 
 REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
+# The example business domain that ships with the repository.
+DEMO_DOMAIN = "hr"
+# Demo content outside the domain folders. Add to this when a change puts demo content in a
+# task that is not organized by domain.
+DEMO_PATHS = ("data",)
 
 
 class RefusedError(Exception):
@@ -217,6 +222,53 @@ def plan_delete_domain(files: Snapshot, slug: str) -> Plan:
     return _with_codeowners(files, {DOMAIN_REGISTRY: text}, targets)
 
 
+def plan_clear_demo(files: Snapshot) -> Plan:
+    """Plan removing the demo domain and resetting ``master`` to what a new domain starts with.
+
+    The data generator, the platform, the task folders and other domains are kept.
+
+    Args:
+        files: Repository snapshot.
+
+    Raises:
+        RefusedError: If the demo is already cleared, or anything kept depends on what would
+            be removed.
+    """
+    registry, declared = _load(files)
+    if DEMO_DOMAIN not in registry.domains:
+        # Without this, running it again would wipe a real repository's master data work.
+        raise RefusedError([f"the demo is already cleared: '{DEMO_DOMAIN}' is not registered"])
+
+    demo = registry.domain_paths(DEMO_DOMAIN)
+    master = registry.domain_paths(RESERVED_DOMAIN)
+    name = registry.domains[RESERVED_DOMAIN].name
+    starting = templates.domain_documents(RESERVED_DOMAIN, name)
+    for location in registry.locations():
+        folder = f"{location}/{RESERVED_DOMAIN}"
+        starting[f"{folder}/README.md"] = templates.domain_folder_readme(
+            folder, RESERVED_DOMAIN, name
+        )
+    removes = (*demo, *master, *DEMO_PATHS)
+    kept = _outside(files, removes)
+
+    blockers = [
+        f"{path}: declares '{DEMO_DOMAIN}' as a secondary domain"
+        for path, secondaries in declared.items()
+        if path in kept and DEMO_DOMAIN in secondaries
+    ]
+    # References to demo folders, and to anything under master that will not come back.
+    gone = {*demo, *_below(set(files) - set(kept) - set(starting), master)}
+    paths = "|".join(map(re.escape, sorted(gone, key=len, reverse=True)))
+    blockers += _references(kept, rf"(?<![\w-])(?:{paths})(?![\w-])")
+    if blockers:
+        raise RefusedError(blockers)
+
+    text = _edit_yaml(files[DOMAIN_REGISTRY], lambda data: data["domains"].pop(DEMO_DOMAIN))
+    plan = _with_codeowners(files, {DOMAIN_REGISTRY: text, **starting}, removes)
+    # Their folders are removed first, so unchanged starting files must be written again.
+    return Plan({**plan.writes, **starting}, removes)
+
+
 def plan_delete_task(files: Snapshot, slug: str) -> Plan:
     """Plan removing a task, its documentation and its folder.
 
@@ -260,6 +312,17 @@ def _require_new(slug: str, registered: Collection[str], registry_path: str) -> 
 def _outside(files: Snapshot, folders: Sequence[str]) -> dict[str, str]:
     prefixes = tuple(f"{folder}/" for folder in folders)
     return {path: text for path, text in files.items() if not path.startswith(prefixes)}
+
+
+def _below(paths: Collection[str], folders: Sequence[str]) -> set[str]:
+    """Return the files under some folders, and the sub-folders that lead to them."""
+    found = set()
+    for folder in folders:
+        prefix = f"{folder}/"
+        for path in (path for path in paths if path.startswith(prefix)):
+            parts = path.removeprefix(prefix).split("/")
+            found.update(prefix + "/".join(parts[:end]) for end in range(1, len(parts) + 1))
+    return found
 
 
 def _references(files: Snapshot, pattern: str) -> list[str]:

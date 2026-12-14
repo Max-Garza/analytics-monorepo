@@ -134,6 +134,27 @@ def test_task_commands(repo: Path) -> None:
     assert contents(repo) == before
 
 
+def test_clear_demo_previews_then_applies(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Nothing changes without --yes; ignored data is flagged, then removed with the demo."""
+    onboard = ("domain", "onboard", "hr", "--name", "People", "--description", "Demo")
+    assert run(repo, *onboard, "--business-owner", "Lead", "--code-owner", "@people") == 0
+    (repo / "data").mkdir()
+    (repo / "data" / "rows.local").write_text("x", encoding="utf-8")
+    before = contents(repo)
+    capsys.readouterr()
+
+    assert run(repo, "demo", "clear") == 0
+    assert contents(repo) == before
+    assert "  data/rows.local  (cannot be restored from git)" in capsys.readouterr().out
+
+    assert run(repo, "demo", "clear", "--yes") == 0
+    assert run(repo, "validate") == 0
+    assert not (repo / "data").exists()
+    assert not (repo / "domains" / "hr").exists()
+    assert (repo / "reports" / "master" / "README.md").is_file()
+    assert run(repo, "demo", "clear", "--yes") == 1
+
+
 def test_reports_a_git_failure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Outside a git repository the failure is explicit."""
     assert manage.main(["--root", str(tmp_path), "validate"]) == 1
