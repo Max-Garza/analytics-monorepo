@@ -8,16 +8,25 @@ dependencies = []
 
 # A task joins the workspace when it gets its own pyproject.toml.
 [tool.uv.workspace]
-members = ["_data-generation", "analytics-platform/libs/analytics_core"]
+members = [
+    "_data-generation",
+    "analytics-platform/libs/analytics_core",
+    "data-ingestion",
+    "data-modeling",
+]
 
 [tool.uv.sources]
 analytics-core = { workspace = true }
 data-generation = { workspace = true }
+data-ingestion = { workspace = true }
+data-modeling = { workspace = true }
 
 [dependency-groups]
 dev = [
     "analytics-core",
     "data-generation",
+    "data-ingestion",
+    "data-modeling",
     "pre-commit",
     "pytest",
     "ruamel-yaml>=0.19.1",
@@ -39,6 +48,9 @@ convention = "google"
 [tool.sqlfluff.core]
 dialect = "duckdb"
 max_line_length = 100
+
+[tool.sqlfluff.templater.jinja]
+load_macros_from_path = "data-modeling/macros"
 
 [tool.pytest.ini_options]
 # importlib mode lets different tasks reuse test file names.

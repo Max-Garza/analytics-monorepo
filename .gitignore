@@ -9,6 +9,13 @@ __pycache__/
 build/
 dist/
 
+# Node packages, Cube's local store and dbt's build output
+node_modules/
+.cubestore/
+/data-modeling/target/
+/data-modeling/logs/
+/data-modeling/.user.yml
+
 # Data files
 /data/
 *.duckdb

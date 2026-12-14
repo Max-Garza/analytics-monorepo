@@ -5,7 +5,7 @@ What belongs in this task is described in [its folder](../../data-modeling/READM
 ## Tools and architecture
 
 A dbt project on DuckDB, with staging, intermediate and mart layers.
-Not built yet.
+Layout, conventions and commands are in [the folder's README](../../data-modeling/README.md).
 
 ## Development and approval
 

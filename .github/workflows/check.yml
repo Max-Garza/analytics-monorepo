@@ -14,5 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: semantic-modeling/package-lock.json
       - run: uv sync --locked
+      - run: npm ci --prefix semantic-modeling
       - run: uv run python analytics-platform/scripts/check.py

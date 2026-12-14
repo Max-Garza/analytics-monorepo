@@ -5,7 +5,7 @@ What belongs in this task is described in [its folder](../../semantic-modeling/R
 ## Tools and architecture
 
 A Cube semantic layer, run locally, with models written in YAML.
-Not built yet.
+Layout, conventions and commands are in [the folder's README](../../semantic-modeling/README.md).
 
 ## Development and approval
 

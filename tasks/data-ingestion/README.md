@@ -5,7 +5,7 @@ What belongs in this task is described in [its folder](../../data-ingestion/READ
 ## Tools and architecture
 
 Python pipelines that load source data into DuckDB, organized by source rather than by domain.
-Not built yet.
+Layout, command and how to add a source are in [the folder's README](../../data-ingestion/README.md).
 
 ## Development and approval
 
