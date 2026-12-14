@@ -8,14 +8,16 @@ dependencies = []
 
 # A task joins the workspace when it gets its own pyproject.toml.
 [tool.uv.workspace]
-members = ["analytics-platform/libs/analytics_core"]
+members = ["_data-generation", "analytics-platform/libs/analytics_core"]
 
 [tool.uv.sources]
 analytics-core = { workspace = true }
+data-generation = { workspace = true }
 
 [dependency-groups]
 dev = [
     "analytics-core",
+    "data-generation",
     "pre-commit",
     "pytest",
     "ruamel-yaml>=0.19.1",
