@@ -1,0 +1,44 @@
+[project]
+name = "analytics-monorepo"
+version = "0.1.0"
+description = "Demonstrates how to structure and scale an analytics monorepo."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+# A task joins the workspace when it gets its own pyproject.toml.
+[tool.uv.workspace]
+members = ["analytics-platform/libs/analytics_core"]
+
+[tool.uv.sources]
+analytics-core = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "analytics-core",
+    "pre-commit",
+    "pytest",
+    "ruff",
+    "sqlfluff",
+    "yamllint",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "D", "E", "F", "I", "N", "PTH", "SIM", "UP", "W"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.sqlfluff.core]
+dialect = "duckdb"
+max_line_length = 100
+
+[tool.pytest.ini_options]
+# importlib mode lets different tasks reuse test file names.
+addopts = ["--import-mode=importlib", "--strict-markers"]
+# Platform scripts are not a package; this lets their tests import them.
+pythonpath = ["analytics-platform/scripts"]
