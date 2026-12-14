@@ -13,7 +13,8 @@ applications as (
         application.applied_at,
         application.current_status,
         application.offer_start_date,
-        requisition.org_unit_code,
+        coalesce(successor.successor_org_unit_code, requisition.org_unit_code)
+            as org_unit_code,
         requisition.job_code,
         {{ resolve_location('spelling.location_code', 'requisition.location_text') }}
             as location_code
@@ -22,6 +23,10 @@ applications as (
         on application.requisition_id = requisition.requisition_id
     left join {{ ref('int_location_alias') }} as spelling
         on lower(trim(requisition.location_text)) = spelling.location_text
+    left join {{ ref('int_org_unit_successor') }} as successor
+        on
+            requisition.org_unit_code = successor.retired_org_unit_code
+            and requisition.opened_date >= successor.retired_date
 )
 
 select

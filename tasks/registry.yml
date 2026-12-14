@@ -10,6 +10,7 @@ tasks:
     domain_folders:
       - models/intermediate
       - models/marts
+      - seeds
     source_folders:
       - models/staging
   semantic-modeling:

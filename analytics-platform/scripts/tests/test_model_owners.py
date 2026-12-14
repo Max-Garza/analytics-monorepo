@@ -10,7 +10,7 @@ from registry import Domain, Registry, Task, parse_registry
 REGISTRY = Registry(
     domains={slug: Domain(slug, slug, slug, ("lead",), ("@x",)) for slug in ("alpha", "beta")},
     tasks={
-        "data-modeling": Task("data-modeling", ("models/marts",), ("models/staging",)),
+        "data-modeling": Task("data-modeling", ("models/marts", "seeds"), ("models/staging",)),
         "semantic-modeling": Task("semantic-modeling", ("model/cubes",)),
     },
 )
@@ -64,3 +64,17 @@ def test_the_repository_owners_agree() -> None:
     registry, _ = parse_registry(files)
 
     assert check_model_owners(files, registry) == []
+
+
+def test_seeds_state_their_owner_too() -> None:
+    """A wrong owner and a file nobody described are both named."""
+    seeds = "data-modeling/seeds/alpha"
+    entry = dbt("listed", "beta").replace("models:", "seeds:")
+    files = {f"{seeds}/listed.csv": "a\n", f"{seeds}/unlisted.csv": "a\n"}
+    files[f"{seeds}/_seeds.yml"] = entry
+
+    problems = check_model_owners(files, REGISTRY)
+
+    assert len(problems) == 2
+    assert any("listed states primary_domain 'beta'" in problem for problem in problems)
+    assert any("unlisted.csv: has no properties entry" in problem for problem in problems)

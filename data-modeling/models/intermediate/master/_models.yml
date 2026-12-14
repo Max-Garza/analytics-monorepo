@@ -13,6 +13,22 @@ models:
           - unique
           - not_null
 
+  - name: int_org_unit_successor
+    description: Each mapped retired unit, with its successor and when it was retired.
+    config:
+      group: master
+      meta:
+        primary_domain: master
+    columns:
+      - name: retired_org_unit_code
+        data_tests:
+          - unique
+          - not_null
+      - name: retired_date
+        description: The day after the unit's last day in force.
+        data_tests:
+          - not_null
+
   - name: int_location
     description: Current attributes of every master location.
     config:

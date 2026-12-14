@@ -43,7 +43,7 @@ models:
       - name: is_active
         description: Still employed at the end of the data.
       - name: org_unit_code
-        description: Latest org unit, as recorded, retired codes included.
+        description: Latest org unit; a mapped retired code is replaced by its successor.
         data_tests:
           - not_null
           - relationships:
@@ -217,7 +217,7 @@ models:
       - name: requisition_id
         description: Position applied for.
       - name: org_unit_code
-        description: Hiring org unit, as recorded.
+        description: Hiring org unit; a mapped retired code is replaced by its successor.
         data_tests:
           - not_null
           - relationships:

@@ -3,8 +3,8 @@ version: 2
 models:
   - name: dim_org_unit
     description: >
-      One row per org unit that has ever existed. Retired units are kept, because records
-      still use their codes; nothing states which unit replaced which.
+      One row per org unit that has ever existed. Retired units are kept, because history and
+      any record without a mapped successor still use their codes.
     config:
       group: master
       meta:

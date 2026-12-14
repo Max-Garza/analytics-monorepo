@@ -5,6 +5,7 @@
 /business-intelligence/dashboards/master/ @Max-Garza
 /business-intelligence/write-tools/hr/ @Max-Garza
 /business-intelligence/write-tools/master/ @Max-Garza
+/business-intelligence/write-tools/master/org_mapping/ @Max-Garza
 /data-analysis/hr/ @Max-Garza
 /data-analysis/master/ @Max-Garza
 /data-ingestion/sources/ats/ @Max-Garza
@@ -17,6 +18,8 @@
 /data-modeling/models/staging/ats/ @Max-Garza
 /data-modeling/models/staging/hris/ @Max-Garza
 /data-modeling/models/staging/mdm/ @Max-Garza
+/data-modeling/seeds/hr/ @Max-Garza
+/data-modeling/seeds/master/ @Max-Garza
 /data-pulls/hr/ @Max-Garza
 /data-pulls/master/ @Max-Garza
 /domains/hr/ @Max-Garza

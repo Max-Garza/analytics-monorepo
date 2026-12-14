@@ -11,12 +11,16 @@ dependencies = []
 members = [
     "_data-generation",
     "analytics-platform/libs/analytics_core",
+    "analytics-platform/libs/analytics_streamlit",
+    "business-intelligence",
     "data-ingestion",
     "data-modeling",
 ]
 
 [tool.uv.sources]
 analytics-core = { workspace = true }
+analytics-streamlit = { workspace = true }
+business-intelligence = { workspace = true }
 data-generation = { workspace = true }
 data-ingestion = { workspace = true }
 data-modeling = { workspace = true }
@@ -24,6 +28,8 @@ data-modeling = { workspace = true }
 [dependency-groups]
 dev = [
     "analytics-core",
+    "analytics-streamlit",
+    "business-intelligence",
     "data-generation",
     "data-ingestion",
     "data-modeling",

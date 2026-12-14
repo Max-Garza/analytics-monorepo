@@ -1,4 +1,4 @@
-"""Check that the owner each model, cube and view states matches where its file sits.
+"""Check that the owner each model, seed, cube and view states matches where its file sits.
 
 Pure functions only. dbt and Cube read the owner from metadata; code owners come from the path
 and ownership files. This keeps the two from drifting apart.
@@ -11,6 +11,7 @@ from registry import OWNERSHIP_FILE, Registry, Snapshot, parse_ownership, primar
 from ruamel.yaml import YAML
 
 DBT_MODELS = "data-modeling/models/"
+DBT_SEEDS = "data-modeling/seeds/"
 CUBE_MODELS = "semantic-modeling/model/"
 
 
@@ -38,21 +39,24 @@ def check_model_owners(files: Snapshot, registry: Registry) -> list[str]:
             )
     for path in sorted(files):
         model = PurePosixPath(path)
-        if path.startswith(DBT_MODELS) and model.suffix == ".sql" and model.stem not in described:
+        built = (path.startswith(DBT_MODELS) and model.suffix == ".sql") or (
+            path.startswith(DBT_SEEDS) and model.suffix == ".csv"
+        )
+        if built and model.stem not in described:
             problems.append(f"{path}: has no properties entry stating its owner")
     return problems
 
 
 def _entries(files: Snapshot) -> Iterator[tuple[str, str, dict]]:
-    """Yield the file, name and metadata of every model, cube and view."""
+    """Yield the file, name and metadata of every model, seed, cube and view."""
     for path, text in sorted(files.items()):
         if not path.endswith(".yml"):
             continue
-        dbt = path.startswith(DBT_MODELS)
+        dbt = path.startswith((DBT_MODELS, DBT_SEEDS))
         if not dbt and not path.startswith(CUBE_MODELS):
             continue
         data = YAML(typ="safe", pure=True).load(text)
-        for key in ("models",) if dbt else ("cubes", "views"):
+        for key in ("models", "seeds") if dbt else ("cubes", "views"):
             for entry in (data or {}).get(key, []):
                 holder = entry.get("config", {}) if dbt else entry
                 yield path, entry["name"], holder.get("meta", {})

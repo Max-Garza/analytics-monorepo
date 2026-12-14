@@ -4,8 +4,7 @@ What belongs in this task is described in [its folder](../../business-intelligen
 
 ## Tools and architecture
 
-Streamlit apps, split into `dashboards` and `write-tools`.
-Not built yet.
+Streamlit apps, split into `dashboards` and `write-tools`, started from shared templates.
 
 ## Development and approval
 

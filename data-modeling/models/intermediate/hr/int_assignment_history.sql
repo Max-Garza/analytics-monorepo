@@ -1,5 +1,6 @@
 -- One row per job state, in force from effective_date until next_effective_date. Of two
--- changes effective the same day, the later row wins.
+-- changes effective the same day, the later row wins. A retired org unit code typed on a
+-- state that began after the unit was retired is replaced by its successor, if one is mapped.
 with assignments as (
     select
         *,
@@ -15,7 +16,8 @@ select
     assignments.effective_date,
     assignments.next_effective_date,
     assignments.entered_date,
-    assignments.org_unit_code,
+    coalesce(successor.successor_org_unit_code, assignments.org_unit_code) as org_unit_code,
+    assignments.org_unit_code as recorded_org_unit_code,
     assignments.job_code,
     assignments.manager_employee_id,
     assignments.change_reason,
@@ -23,3 +25,7 @@ select
 from assignments
 left join {{ ref('int_location_alias') }} as spelling
     on lower(trim(assignments.location_text)) = spelling.location_text
+left join {{ ref('int_org_unit_successor') }} as successor
+    on
+        assignments.org_unit_code = successor.retired_org_unit_code
+        and assignments.effective_date >= successor.retired_date
