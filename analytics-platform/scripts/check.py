@@ -18,20 +18,28 @@ PYTEST_NO_TESTS_COLLECTED = 5
 
 @dataclass(frozen=True)
 class Gate:
-    """One quality gate: a Python module to run and the exit codes that pass."""
+    """One quality gate: what to give Python to run it and the exit codes that pass."""
 
     name: str
     args: tuple[str, ...]
     ok_codes: tuple[int, ...] = (0,)
+    # What goes before the arguments: run them as a module, or as a script when empty.
+    python_options: tuple[str, ...] = ("-m",)
 
 
-GATES = (
+# Gates that look only at the files they are run over.
+FILE_GATES = (
     Gate("ruff lint", ("ruff", "check", "--no-fix", ".")),
     Gate("ruff format", ("ruff", "format", "--check", ".")),
     Gate("sqlfluff", ("sqlfluff", "lint", ".")),
     Gate("yamllint", ("yamllint", "--strict", ".")),
     Gate("pytest", ("pytest",), ok_codes=(0, PYTEST_NO_TESTS_COLLECTED)),
 )
+# Last, as it takes longest. It needs Node.js as well as Python.
+PIPELINE_GATE = Gate(
+    "pipeline", ("analytics-platform/scripts/pipeline.py", "verify"), python_options=()
+)
+GATES = (*FILE_GATES, PIPELINE_GATE)
 
 Runner = Callable[[Sequence[str], Path], int]
 
@@ -55,21 +63,22 @@ def run_gates(gates: Sequence[Gate], root: Path, runner: Runner = run_command) -
     failed = []
     for gate in gates:
         print(f"== {gate.name}", flush=True)
-        if runner((sys.executable, "-m", *gate.args), root) not in gate.ok_codes:
+        if runner((sys.executable, *gate.python_options, *gate.args), root) not in gate.ok_codes:
             failed.append(gate.name)
     return failed
 
 
-def main(root: Path | None = None) -> int:
+def main(root: Path | None = None, gates: Sequence[Gate] = GATES) -> int:
     """Run every gate and report the result.
 
     Args:
         root: Directory to check. Defaults to the repository root.
+        gates: Gates to run.
 
     Returns:
         0 if every gate passed, otherwise 1.
     """
-    failed = run_gates(GATES, root or find_repo_root(Path(__file__)))
+    failed = run_gates(gates, root or find_repo_root(Path(__file__)))
     if failed:
         print(f"\nFailed gates: {', '.join(failed)}")
         return 1

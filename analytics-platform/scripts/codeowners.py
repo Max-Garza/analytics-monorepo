@@ -1,9 +1,9 @@
 """Generate the code owners file from the registries and ownership files."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import PurePosixPath
 
-from registry import Registry, primary_domain
+from registry import Ownership, Registry
 
 CODEOWNERS = ".github/CODEOWNERS"
 
@@ -13,12 +13,12 @@ _HEADER = (
 )
 
 
-def build_codeowners(registry: Registry, declared: Mapping[str, Sequence[str]]) -> str:
+def build_codeowners(registry: Registry, declared: Mapping[str, Ownership]) -> str:
     """Build the code owners file.
 
     Args:
         registry: Parsed registries.
-        declared: Secondary domains declared by each ownership file, keyed by its path.
+        declared: What each ownership file states, keyed by its path.
 
     Returns:
         The file's content.
@@ -27,8 +27,8 @@ def build_codeowners(registry: Registry, declared: Mapping[str, Sequence[str]]) 
     for slug, domain in registry.domains.items():
         for folder in registry.domain_paths(slug):
             rules[f"{folder}/"] = domain.code_owners
-    for path, secondaries in declared.items():
-        slugs = (primary_domain(path, registry), *secondaries)
+    for path, ownership in declared.items():
+        slugs = (ownership.primary, *ownership.secondaries)
         owners = (owner for slug in slugs for owner in registry.domains[slug].code_owners)
         rules[f"{PurePosixPath(path).parent}/"] = tuple(dict.fromkeys(owners))
 

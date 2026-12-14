@@ -3,3 +3,7 @@
 venv/
 build/
 dist/
+node_modules/
+.cubestore/
+data-modeling/target/
+data/

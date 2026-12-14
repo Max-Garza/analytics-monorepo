@@ -4,7 +4,8 @@ A demonstration of how to structure and scale an analytics monorepo. The demo is
 small: the structure is the point, and your warehouse and tools will probably differ.
 
 It is being built in stages. So far it has the layout, the engineering foundation, the domain
-and task registries and the synthetic source data; pipelines and consumers are still to come.
+and task registries, the synthetic source data and the pipeline from that data to shared
+metrics; dashboards, analyses and other consumers are still to come.
 
 ## Conventions and example tools
 
@@ -39,21 +40,32 @@ Ruff, SQLFluff, yamllint, pytest, pre-commit and GitHub Actions for development.
 
 ## Setup
 
-You need [git](https://git-scm.com/) and [`uv`](https://docs.astral.sh/uv/). `uv` installs the
-right Python version itself.
+You need [git](https://git-scm.com/), [`uv`](https://docs.astral.sh/uv/) and
+[Node.js](https://nodejs.org/) 20 or later, which Cube runs on. `uv` installs the right Python
+version itself. No container runtime is needed.
 
 ```sh
 git clone https://github.com/Max-Garza/analytics-monorepo.git
 cd analytics-monorepo
 uv sync
+npm ci --prefix semantic-modeling
 uv run pre-commit install
 uv run python analytics-platform/scripts/check.py
 ```
 
-Then generate the [source data](_data-generation/README.md):
+Then generate the [source data](_data-generation/README.md) and run the pipeline:
 
 ```sh
 uv run python -m data_generation generate
+uv run python analytics-platform/scripts/pipeline.py run
+```
+
+The second command [loads the sources](data-ingestion/README.md), [builds and tests the
+models](data-modeling/README.md) and, only if all of that succeeds, publishes each mart to
+`data/published/` as Parquet. To query the metrics, [start Cube](semantic-modeling/README.md#run-it):
+
+```sh
+uv run python analytics-platform/scripts/pipeline.py serve
 ```
 
 ## Workflow
@@ -61,7 +73,8 @@ uv run python -m data_generation generate
 1. Create a feature branch: `git switch -c <name>`.
 2. Make the change. Follow the
    [engineering standards](analytics-platform/docs/engineering-standards.md).
-3. Run the check command. It changes no source files; `uv run ruff format .` and
+3. Run the check command. It also runs the whole pipeline on a small temporary data set,
+   leaving `data/` alone. It changes no source files; `uv run ruff format .` and
    `uv run ruff check --fix .` fix much of what it reports for Python.
 4. Commit and open a pull request. CI runs the same check command.
 
@@ -94,6 +107,21 @@ secondary_domains:
 
 It applies to everything beneath that folder, unless a deeper `ownership.yml` replaces it.
 
+### Folders organized by source
+
+Some work is organized by source system instead of by domain, such as ingestion. The task
+registry names those locations under `source_folders`. The path does not say who owns each
+folder inside them, so its `ownership.yml` must:
+
+```yaml
+primary_domain: master
+secondary_domains:  # optional
+  - hr
+```
+
+Only a source folder may name a `primary_domain`. Folders beneath it inherit that primary and
+may declare their own `secondary_domains`.
+
 ### Commands
 
 Run these as `uv run python analytics-platform/scripts/manage.py <command>`:
@@ -109,8 +137,9 @@ Run these as `uv run python analytics-platform/scripts/manage.py <command>`:
 | `task delete <slug>` | Lists what would be removed; add `--yes` to remove it |
 | `demo clear` | Lists what [clearing the demo](#clearing-the-demo) would change; add `--yes` to apply |
 
-Deleting is refused while work elsewhere declares the domain as secondary, or a file elsewhere
-mentions one of its paths; the message names each line to change first. Only full paths are
+Deleting is refused while work elsewhere declares the domain as secondary, a source folder
+declares it as primary, or a file elsewhere mentions one of its paths; the message names each
+line to change first. Only full paths are
 recognised, so a relative link such as `../<domain>/` is not caught. `master` cannot be deleted.
 
 ### Clearing the demo
@@ -123,7 +152,8 @@ uv run python analytics-platform/scripts/manage.py demo clear --yes
 ```
 
 The first lists the changes; the second applies them. It removes the `hr` domain with its
-documentation and work, resets `master` to what a newly added domain has, and deletes `data/`.
+documentation and work, resets `master` to what a newly added domain has, deletes the source
+folders either of them owns, and deletes `data/`.
 The structure, the platform and the data generator are untouched, so you can still generate the
 demo data. It refuses once `hr` is gone, and while anything it would keep depends on what it
 would remove.

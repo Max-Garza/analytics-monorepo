@@ -7,6 +7,16 @@
 /business-intelligence/write-tools/master/ @Max-Garza
 /data-analysis/hr/ @Max-Garza
 /data-analysis/master/ @Max-Garza
+/data-ingestion/sources/ats/ @Max-Garza
+/data-ingestion/sources/hris/ @Max-Garza
+/data-ingestion/sources/mdm/ @Max-Garza
+/data-modeling/models/intermediate/hr/ @Max-Garza
+/data-modeling/models/intermediate/master/ @Max-Garza
+/data-modeling/models/marts/hr/ @Max-Garza
+/data-modeling/models/marts/master/ @Max-Garza
+/data-modeling/models/staging/ats/ @Max-Garza
+/data-modeling/models/staging/hris/ @Max-Garza
+/data-modeling/models/staging/mdm/ @Max-Garza
 /data-pulls/hr/ @Max-Garza
 /data-pulls/master/ @Max-Garza
 /domains/hr/ @Max-Garza
@@ -15,3 +25,7 @@
 /predictive-modeling/rule-engines/master/ @Max-Garza
 /reverse-etl/spreadsheets/hr/ @Max-Garza
 /reverse-etl/spreadsheets/master/ @Max-Garza
+/semantic-modeling/model/cubes/hr/ @Max-Garza
+/semantic-modeling/model/cubes/master/ @Max-Garza
+/semantic-modeling/model/views/hr/ @Max-Garza
+/semantic-modeling/model/views/master/ @Max-Garza

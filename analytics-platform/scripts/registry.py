@@ -25,7 +25,7 @@ PLATFORM_FOLDERS = frozenset(
 _SLUG = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 _HANDLE = re.compile(r"@[\w.-]+(/[\w.-]+)?")
 _DOMAIN_FIELDS = {"name", "description", "business_owners", "code_owners", "reserved"}
-_TASK_FIELDS = {"domain_folders"}
+_TASK_FIELDS = {"domain_folders", "source_folders"}
 
 Snapshot = Mapping[str, str]
 
@@ -44,14 +44,23 @@ class Domain:
 
 @dataclass(frozen=True)
 class Task:
-    """One task folder and where its domain folders belong, relative to it."""
+    """One task folder and how the work inside it is organized.
+
+    Domain folders belong in ``domain_folders``. Each folder directly inside one of the
+    ``source_folders`` is named after a source and declares its own owner.
+    """
 
     slug: str
     domain_folders: tuple[str, ...]
+    source_folders: tuple[str, ...] = ()
 
     def locations(self) -> tuple[str, ...]:
         """Return the repository paths that hold this task's domain folders."""
         return tuple(str(PurePosixPath(self.slug, folder)) for folder in self.domain_folders)
+
+    def source_locations(self) -> tuple[str, ...]:
+        """Return the repository paths whose folders are organized by source."""
+        return tuple(str(PurePosixPath(self.slug, folder)) for folder in self.source_folders)
 
 
 @dataclass(frozen=True)
@@ -66,9 +75,26 @@ class Registry:
         """Return every repository path that holds domain folders."""
         return tuple(path for task in self.tasks.values() for path in task.locations())
 
+    def source_locations(self) -> tuple[str, ...]:
+        """Return every repository path whose folders are organized by source."""
+        return tuple(path for task in self.tasks.values() for path in task.source_locations())
+
     def domain_paths(self, slug: str) -> tuple[str, ...]:
         """Return every folder that belongs to one domain: its documentation, then its work."""
         return (f"domains/{slug}", *(f"{location}/{slug}" for location in self.locations()))
+
+
+@dataclass(frozen=True)
+class Ownership:
+    """Who owns the folder holding one ownership file.
+
+    ``declares_primary`` is true when the file names the primary domain itself, which only a
+    source folder does; elsewhere the primary comes from the enclosing folder.
+    """
+
+    primary: str
+    secondaries: tuple[str, ...] = ()
+    declares_primary: bool = False
 
 
 def is_slug(value: object) -> bool:
@@ -124,7 +150,16 @@ def ownership_files(files: Snapshot) -> list[str]:
     return sorted(path for path in files if PurePosixPath(path).name == OWNERSHIP_FILE)
 
 
-def parse_ownership(files: Snapshot, registry: Registry) -> tuple[dict[str, list[str]], list[str]]:
+def source_folders(files: Snapshot, registry: Registry) -> list[str]:
+    """Return every folder that is organized by source and so must declare its owner."""
+    return sorted(
+        f"{location}/{folder}"
+        for location in registry.source_locations()
+        for folder in _subfolders(files, location)
+    )
+
+
+def parse_ownership(files: Snapshot, registry: Registry) -> tuple[dict[str, Ownership], list[str]]:
     """Read every ownership file.
 
     Args:
@@ -132,33 +167,79 @@ def parse_ownership(files: Snapshot, registry: Registry) -> tuple[dict[str, list
         registry: Parsed registries.
 
     Returns:
-        The secondary domains declared by each valid file, keyed by its path, and the
-        problems with the others.
+        The ownership stated by each valid file, keyed by its path, and the problems with the
+        others, including source folders that declare no primary domain.
     """
-    declared: dict[str, list[str]] = {}
+    declared: dict[str, Ownership] = {}
     problems: list[str] = []
-    for path in ownership_files(files):
-        primary = primary_domain(path, registry)
-        if primary is None:
-            problems.append(f"{path}: is not inside a domain folder")
+    sources = source_folders(files, registry)
+    # Source folders' own files sort before anything deeper, which inherits their primary.
+    primaries: dict[str, str] = {}
+    for folder in sources:
+        path = f"{folder}/{OWNERSHIP_FILE}"
+        if path not in files:
+            problems.append(f"{folder}/: needs an {OWNERSHIP_FILE} naming its 'primary_domain'")
             continue
-        found: list[str] = []
-        data = _load_mapping(files, path, {"secondary_domains"}, found)
+        ownership, found = _parse_source_ownership(files, path, registry)
+        problems.extend(found)
+        if ownership:
+            declared[path] = ownership
+            primaries[folder] = ownership.primary
+
+    for path in ownership_files(files):
+        folder = str(PurePosixPath(path).parent)
+        if folder in sources:
+            continue
+        source = next((item for item in sources if folder.startswith(f"{item}/")), None)
+        primary = primaries.get(source) if source else primary_domain(path, registry)
+        if primary is None:
+            # A broken source folder file has already been reported.
+            if not source:
+                problems.append(f"{path}: is not inside a domain folder or source folder")
+            continue
+        found = []
+        data = _load_mapping(files, path, {"primary_domain", "secondary_domains"}, found)
+        if "primary_domain" in data:
+            found.append(f"{path}: 'primary_domain' is already decided by the folder it is in")
         secondaries = data.get("secondary_domains")
         if not found and not isinstance(secondaries, list):
             found.append(f"{path}: 'secondary_domains' must be a list")
-        for slug in secondaries if isinstance(secondaries, list) else []:
-            if not isinstance(slug, str) or slug not in registry.domains:
-                found.append(f"{path}: unknown domain '{slug}'")
-            elif slug == primary:
-                found.append(f"{path}: '{slug}' is already the primary domain")
-            elif secondaries.count(slug) > 1:
-                found.append(f"{path}: '{slug}' is listed twice")
+        found.extend(_secondary_problems(path, secondaries, primary, registry))
         if found:
             problems.extend(dict.fromkeys(found))
         else:
-            declared[path] = list(secondaries)
+            declared[path] = Ownership(primary, tuple(secondaries))
     return declared, problems
+
+
+def _parse_source_ownership(
+    files: Snapshot, path: str, registry: Registry
+) -> tuple[Ownership | None, list[str]]:
+    found: list[str] = []
+    data = _load_mapping(files, path, {"primary_domain", "secondary_domains"}, found)
+    primary = data.get("primary_domain")
+    secondaries = data.get("secondary_domains", [])
+    if not found:
+        if not isinstance(primary, str) or primary not in registry.domains:
+            found.append(f"{path}: 'primary_domain' must name a registered domain")
+        if not isinstance(secondaries, list):
+            found.append(f"{path}: 'secondary_domains' must be a list")
+    found.extend(_secondary_problems(path, secondaries, primary, registry))
+    if found:
+        return None, list(dict.fromkeys(found))
+    return Ownership(primary, tuple(secondaries), declares_primary=True), []
+
+
+def _secondary_problems(
+    path: str, secondaries: object, primary: object, registry: Registry
+) -> Iterator[str]:
+    for slug in secondaries if isinstance(secondaries, list) else []:
+        if not isinstance(slug, str) or slug not in registry.domains:
+            yield f"{path}: unknown domain '{slug}'"
+        elif slug == primary:
+            yield f"{path}: '{slug}' is already the primary domain"
+        elif secondaries.count(slug) > 1:
+            yield f"{path}: '{slug}' is listed twice"
 
 
 def check_structure(files: Snapshot, registry: Registry) -> list[str]:
@@ -277,21 +358,31 @@ def _parse_domain(slug: str, entry: dict, where: str, problems: list[str]) -> Do
 
 def _parse_task(slug: str, entry: dict, where: str, problems: list[str]) -> Task:
     problems.extend(f"{where}: unknown field '{key}'" for key in entry if key not in _TASK_FIELDS)
-    folders = entry.get("domain_folders")
+    # Both kinds of folder are checked against each other: one path cannot be organized twice.
+    seen: list[str] = []
+    domain_folders = _folders(entry.get("domain_folders"), "domain", seen, where, problems)
+    source = _folders(entry.get("source_folders", []), "source", seen, where, problems)
+    return Task(slug, domain_folders, source)
+
+
+def _folders(
+    folders: object, kind: str, seen: list[str], where: str, problems: list[str]
+) -> tuple[str, ...]:
     if not isinstance(folders, list):
-        problems.append(f"{where}: 'domain_folders' must be a list")
-        return Task(slug, ())
+        problems.append(f"{where}: '{kind}_folders' must be a list")
+        return ()
     valid: list[str] = []
     for folder in folders:
         if folder != "." and not (
             isinstance(folder, str) and all(is_slug(part) for part in folder.split("/"))
         ):
             problems.append(f"{where}: '{folder}' is not '.' or a folder path inside the task")
-        elif any(_overlaps(folder, other) for other in valid):
-            problems.append(f"{where}: domain folder '{folder}' repeats or overlaps another")
+        elif any(_overlaps(folder, other) for other in seen):
+            problems.append(f"{where}: {kind} folder '{folder}' repeats or overlaps another")
         else:
             valid.append(folder)
-    return Task(slug, tuple(valid))
+            seen.append(folder)
+    return tuple(valid)
 
 
 def _overlaps(first: str, second: str) -> bool:

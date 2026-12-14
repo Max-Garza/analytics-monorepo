@@ -41,6 +41,8 @@ tasks:
       - screens
   loads:
     domain_folders: []
+    source_folders:
+      - feeds
 """
 
 

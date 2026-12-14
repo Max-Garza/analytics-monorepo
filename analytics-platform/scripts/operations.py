@@ -8,6 +8,7 @@ import io
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 
 import templates
 from codeowners import CODEOWNERS, build_codeowners
@@ -16,6 +17,7 @@ from registry import (
     PLATFORM_FOLDERS,
     RESERVED_DOMAIN,
     TASK_REGISTRY,
+    Ownership,
     Registry,
     Snapshot,
     check_structure,
@@ -29,8 +31,8 @@ from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
 # The example business domain that ships with the repository.
 DEMO_DOMAIN = "hr"
-# Demo content outside the domain folders. Add to this when a change puts demo content in a
-# task that is not organized by domain.
+# Demo content outside the domain folders and source folders, which are found from the
+# registries. Add to this when a change puts demo content anywhere else.
 DEMO_PATHS = ("data",)
 
 
@@ -209,10 +211,11 @@ def plan_delete_domain(files: Snapshot, slug: str) -> Plan:
     targets = registry.domain_paths(slug)
     outside = _outside(files, targets)
     blockers = [
-        f"{path}: declares '{slug}' as a secondary domain"
-        for path, secondaries in declared.items()
-        if path in outside and slug in secondaries
+        f"{path}: declares '{slug}' as its primary domain"
+        for path, ownership in declared.items()
+        if path in outside and ownership.declares_primary and ownership.primary == slug
     ]
+    blockers += _secondary_blockers(outside, declared, slug)
     paths = "|".join(map(re.escape, targets))
     blockers += _references(outside, rf"(?<![\w-])(?:{paths})(?![\w-])")
     if blockers:
@@ -225,7 +228,8 @@ def plan_delete_domain(files: Snapshot, slug: str) -> Plan:
 def plan_clear_demo(files: Snapshot) -> Plan:
     """Plan removing the demo domain and resetting ``master`` to what a new domain starts with.
 
-    The data generator, the platform, the task folders and other domains are kept.
+    Source folders owned by either go too. The data generator, the platform, the task folders
+    and other domains, with the source folders they own, are kept.
 
     Args:
         files: Repository snapshot.
@@ -248,16 +252,17 @@ def plan_clear_demo(files: Snapshot) -> Plan:
         starting[f"{folder}/README.md"] = templates.domain_folder_readme(
             folder, RESERVED_DOMAIN, name
         )
-    removes = (*demo, *master, *DEMO_PATHS)
+    sources = tuple(
+        str(PurePosixPath(path).parent)
+        for path, ownership in declared.items()
+        if ownership.declares_primary and ownership.primary in (DEMO_DOMAIN, RESERVED_DOMAIN)
+    )
+    removes = (*demo, *master, *sources, *DEMO_PATHS)
     kept = _outside(files, removes)
 
-    blockers = [
-        f"{path}: declares '{DEMO_DOMAIN}' as a secondary domain"
-        for path, secondaries in declared.items()
-        if path in kept and DEMO_DOMAIN in secondaries
-    ]
+    blockers = _secondary_blockers(kept, declared, DEMO_DOMAIN)
     # References to demo folders, and to anything under master that will not come back.
-    gone = {*demo, *_below(set(files) - set(kept) - set(starting), master)}
+    gone = {*demo, *sources, *_below(set(files) - set(kept) - set(starting), master)}
     paths = "|".join(map(re.escape, sorted(gone, key=len, reverse=True)))
     blockers += _references(kept, rf"(?<![\w-])(?:{paths})(?![\w-])")
     if blockers:
@@ -293,13 +298,21 @@ def plan_delete_task(files: Snapshot, slug: str) -> Plan:
     return _with_codeowners(files, {TASK_REGISTRY: text}, targets)
 
 
-def _load(files: Snapshot) -> tuple[Registry, dict[str, list[str]]]:
+def _load(files: Snapshot) -> tuple[Registry, dict[str, Ownership]]:
     # An unreadable ownership file may hide a dependency, so it stops every change.
     registry, problems = parse_registry(files)
     declared, ownership_problems = parse_ownership(files, registry)
     if problems or ownership_problems:
         raise RefusedError(problems + ownership_problems)
     return registry, declared
+
+
+def _secondary_blockers(kept: Snapshot, declared: Mapping[str, Ownership], slug: str) -> list[str]:
+    return [
+        f"{path}: declares '{slug}' as a secondary domain"
+        for path, ownership in declared.items()
+        if path in kept and slug in ownership.secondaries
+    ]
 
 
 def _require_new(slug: str, registered: Collection[str], registry_path: str) -> None:

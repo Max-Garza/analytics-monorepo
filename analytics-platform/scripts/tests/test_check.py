@@ -37,7 +37,7 @@ def test_runs_every_gate_and_names_the_failures(tmp_path: Path) -> None:
 
 def test_passes_when_there_are_no_files_to_check(tmp_path: Path) -> None:
     """The real tools all succeed on a directory with no Python, SQL or YAML."""
-    assert check.main(tmp_path) == 0
+    assert check.main(tmp_path, check.FILE_GATES) == 0
 
 
 def test_fails_and_identifies_the_gate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -46,6 +46,19 @@ def test_fails_and_identifies_the_gate(tmp_path: Path, capsys: pytest.CaptureFix
     bad = tmp_path / "bad.py"
     bad.write_bytes(source)
 
-    assert check.main(tmp_path) == 1
+    assert check.main(tmp_path, check.FILE_GATES) == 1
     assert "Failed gates: ruff lint" in capsys.readouterr().out
     assert bad.read_bytes() == source
+
+
+def test_the_pipeline_is_verified_last_as_a_script(tmp_path: Path) -> None:
+    """The check command runs the pipeline script itself, not a module."""
+    commands: list[Sequence[str]] = []
+
+    def record(command: Sequence[str], cwd: Path) -> int:
+        commands.append(command)
+        return 0
+
+    check.run_gates(check.GATES, tmp_path, record)
+
+    assert commands[-1] == (sys.executable, "analytics-platform/scripts/pipeline.py", "verify")
