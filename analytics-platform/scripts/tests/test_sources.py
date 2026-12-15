@@ -6,6 +6,7 @@ import operations
 import pytest
 import registry
 from codeowners import CODEOWNERS
+from registry import BusinessOwner
 
 FEED = "loads/feeds/ledger/ownership.yml"
 OWNED = "primary_domain: alpha\n"
@@ -110,7 +111,7 @@ def demo(synced: dict[str, str]) -> dict[str, str]:
         operations.DEMO_DOMAIN,
         name="Demo",
         description="The demo.",
-        business_owners=["Lead"],
+        business_owners=[BusinessOwner("Lead", "Demo Person", "demo@example.com")],
         code_owners=["@demo-owner"],
     )
     files = apply(synced, onboard)

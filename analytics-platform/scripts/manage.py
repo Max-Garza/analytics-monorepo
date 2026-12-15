@@ -15,7 +15,7 @@ from pathlib import Path
 import operations
 import repository
 from analytics_core import find_repo_root
-from registry import is_slug, parse_registry
+from registry import BusinessOwner, is_slug, parse_registry
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,7 +34,12 @@ def build_parser() -> argparse.ArgumentParser:
     onboard.add_argument("--name", required=True)
     onboard.add_argument("--description", required=True)
     onboard.add_argument(
-        "--business-owner", action="append", required=True, help="role name; repeatable"
+        "--business-owner",
+        action="append",
+        required=True,
+        nargs=3,
+        metavar=("ROLE", "NAME", "EMAIL"),
+        help="who to contact; repeatable",
     )
     onboard.add_argument(
         "--code-owner", action="append", required=True, help="GitHub handle; repeatable"
@@ -105,7 +110,7 @@ def plan_for(args: argparse.Namespace, root: Path, files: dict[str, str]) -> ope
         args.slug,
         name=args.name,
         description=args.description,
-        business_owners=args.business_owner,
+        business_owners=[BusinessOwner(*values) for values in args.business_owner],
         code_owners=args.code_owner,
         occupied=occupied,
     )

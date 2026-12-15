@@ -29,6 +29,10 @@ Each fact has one home. Change it there and link to it from elsewhere.
 A file marked "Generated" must not be edited by hand. Change the source that its comment names,
 then run the command it gives.
 
+Each business owner has a role title, a name and an email address, all required. A retitled
+role, a new person or a new address is an edit to those fields only. When a role changes hands,
+ask for the new person's name and email. Never invent either.
+
 The identifier cannot be changed. Renaming a domain's identifier is not supported; say so.
 
 ## 2. Edit

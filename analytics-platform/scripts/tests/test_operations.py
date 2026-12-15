@@ -5,12 +5,13 @@ from collections.abc import Callable
 import operations
 import pytest
 from codeowners import CODEOWNERS
+from registry import BusinessOwner
 from ruamel.yaml import YAML
 
 BETA = {
     "name": "Beta",
     "description": "The second domain.",
-    "business_owners": ["Beta lead"],
+    "business_owners": [BusinessOwner("Beta lead", "Beta Person", "beta@example.com")],
     "code_owners": ["@beta-owner"],
 }
 
@@ -107,6 +108,12 @@ def test_deleting_an_onboarded_domain_restores_the_repository(synced: dict[str, 
         ("beta", {"description": " "}, (), "'description' is required"),
         ("beta", {"code_owners": ["beta"]}, (), "not a GitHub handle"),
         ("beta", {"business_owners": []}, (), "non-empty list"),
+        (
+            "beta",
+            {"business_owners": [BusinessOwner("Lead", "Beta Person", "beta")]},
+            (),
+            "'beta' is not an email address",
+        ),
     ],
 )
 def test_refused_domain_onboarding(

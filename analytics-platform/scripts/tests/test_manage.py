@@ -11,7 +11,7 @@ ONBOARD_BETA = (
     *("domain", "onboard", "beta"),
     *("--name", "Beta"),
     *("--description", "Second"),
-    *("--business-owner", "Lead"),
+    *("--business-owner", "Lead", "Beta Person", "beta@example.com"),
     *("--code-owner", "@beta"),
 )
 
@@ -137,7 +137,8 @@ def test_task_commands(repo: Path) -> None:
 def test_clear_demo_previews_then_applies(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Nothing changes without --yes; ignored data is flagged, then removed with the demo."""
     onboard = ("domain", "onboard", "hr", "--name", "People", "--description", "Demo")
-    assert run(repo, *onboard, "--business-owner", "Lead", "--code-owner", "@people") == 0
+    owners = ("--business-owner", "Lead", "A Person", "a@example.com", "--code-owner", "@people")
+    assert run(repo, *onboard, *owners) == 0
     (repo / "data").mkdir()
     (repo / "data" / "rows.local").write_text("x", encoding="utf-8")
     before = contents(repo)
@@ -185,3 +186,16 @@ def test_task_delete_keeps_the_workspace_resolvable(
     assert run(repo, "task", "delete", "exports", "--yes") == 0
     assert "exports" not in (repo / "pyproject.toml").read_text(encoding="utf-8")
     subprocess.run(["uv", "lock", "--offline"], cwd=repo, check=True, capture_output=True)
+
+
+def test_onboarding_with_a_bad_email_changes_nothing(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The refusal names the value."""
+    before = contents(repo)
+    bad = ["beta" if value == "beta@example.com" else value for value in ONBOARD_BETA]
+
+    assert run(repo, *bad) == 1
+
+    assert contents(repo) == before
+    assert "'beta' is not an email address" in capsys.readouterr().err

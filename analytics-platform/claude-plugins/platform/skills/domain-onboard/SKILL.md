@@ -18,7 +18,7 @@ name. Then ask for:
 | Identifier | Lowercase words joined by hyphens; it becomes folder names |
 | Name | Display name |
 | Description | What the domain covers, in a sentence or two |
-| Business owners | Role names, not people's names |
+| Business owners | For each: role title, person's name and email address |
 | Code owners | GitHub handles with access to the repository, such as `@org/team` |
 | Current process | How the work happens today, step by step |
 | Source documents | Links to procedures, contracts and source systems |
@@ -35,7 +35,7 @@ If you are on `main`, create a branch: `git switch -c domain-<slug>`.
 uv run python analytics-platform/scripts/manage.py domain onboard "<slug>" \
   --name "<name>" \
   --description "<description>" \
-  --business-owner "<role>" \
+  --business-owner "<role>" "<name>" "<email>" \
   --code-owner "<@handle>"
 ```
 

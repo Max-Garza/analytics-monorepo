@@ -48,7 +48,8 @@ def test_a_dependent_domain_protects_another_and_can_be_removed_again(
             run(
                 *("domain", "onboard", slug),
                 *("--name", slug, "--description", "Temporary."),
-                *("--business-owner", "Nobody", "--code-owner", "@nobody"),
+                *("--business-owner", "Nobody", "No Body", "nobody@example.com"),
+                *("--code-owner", "@nobody"),
             )
             == 0
         )

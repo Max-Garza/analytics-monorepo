@@ -141,7 +141,7 @@ editing and deleting domains and tasks. To run the commands yourself, use
 | `validate` | Lists every inconsistency. The check command runs the same validation |
 | `sync` | Creates missing domain folders and regenerates code owners |
 | `codeowners` | Regenerates `.github/CODEOWNERS`; run it after changing an `ownership.yml` |
-| `domain onboard <slug> --name <name> --description <text> --business-owner <role> --code-owner <@handle>` | Adds a domain and its folders |
+| `domain onboard <slug> --name <name> --description <text> --business-owner <role> <name> <email> --code-owner <@handle>` | Adds a domain and its folders |
 | `domain delete <slug>` | Lists what would be removed; add `--yes` to remove it |
 | `task onboard <slug> --description <text>` | Adds a task; see `--domain-folders` in its `--help` |
 | `task delete <slug>` | Lists what would be removed; add `--yes` to remove it |
@@ -175,6 +175,9 @@ would remove.
 
 Replace the handles in `domains/registry.yml` with your own and run `codeowners`: GitHub
 ignores owners who have no access to the repository.
+
+Replace the business owners too; the demo's are made up. Whatever you put there is public in a
+public repository and stays in its history, even after you change it.
 
 Code owners are listed but their review is not required, because a single maintainer cannot
 approve their own pull request. With more than one maintainer, set `require_code_owner_review`

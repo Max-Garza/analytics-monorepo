@@ -7,7 +7,7 @@ or raises ``RefusedError`` before anything has been touched.
 import io
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import PurePosixPath
 
 import templates
@@ -18,6 +18,7 @@ from registry import (
     PLATFORM_FOLDERS,
     RESERVED_DOMAIN,
     TASK_REGISTRY,
+    BusinessOwner,
     Ownership,
     Registry,
     Snapshot,
@@ -109,7 +110,7 @@ def plan_onboard_domain(
     *,
     name: str,
     description: str,
-    business_owners: Sequence[str],
+    business_owners: Sequence[BusinessOwner],
     code_owners: Sequence[str],
     occupied: Collection[str] = (),
 ) -> Plan:
@@ -120,7 +121,7 @@ def plan_onboard_domain(
         slug: New identifier.
         name: Display name.
         description: What the domain covers.
-        business_owners: Role names.
+        business_owners: Who to contact, each with a role, name and email.
         code_owners: GitHub handles.
         occupied: Target folders that already hold files.
 
@@ -135,7 +136,7 @@ def plan_onboard_domain(
     entry = {
         "name": name,
         "description": description,
-        "business_owners": list(business_owners),
+        "business_owners": [asdict(owner) for owner in business_owners],
         "code_owners": [DoubleQuotedScalarString(owner) for owner in code_owners],
     }
     text = _edit_yaml(files[DOMAIN_REGISTRY], lambda data: data["domains"].update({slug: entry}))

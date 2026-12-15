@@ -24,10 +24,22 @@ PLATFORM_FOLDERS = frozenset(
 
 _SLUG = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 _HANDLE = re.compile(r"@[\w.-]+(/[\w.-]+)?")
+# Only the shape of an address: whether it delivers cannot be checked offline.
+_EMAIL = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
 _DOMAIN_FIELDS = {"name", "description", "business_owners", "code_owners", "reserved"}
+_BUSINESS_OWNER_FIELDS = ("role", "name", "email")
 _TASK_FIELDS = {"domain_folders", "source_folders"}
 
 Snapshot = Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class BusinessOwner:
+    """Who to contact about a domain: the role that owns it and the person in that role."""
+
+    role: str
+    name: str
+    email: str
 
 
 @dataclass(frozen=True)
@@ -37,7 +49,7 @@ class Domain:
     slug: str
     name: str
     description: str
-    business_owners: tuple[str, ...]
+    business_owners: tuple[BusinessOwner, ...]
     code_owners: tuple[str, ...]
     reserved: bool = False
 
@@ -116,7 +128,7 @@ def parse_registry(files: Snapshot) -> tuple[Registry, list[str]]:
     domain_data = _load_mapping(files, DOMAIN_REGISTRY, {"platform_owners", "domains"}, problems)
     task_data = _load_mapping(files, TASK_REGISTRY, {"tasks"}, problems)
 
-    platform_owners = _owners(domain_data, "platform_owners", DOMAIN_REGISTRY, problems, True)
+    platform_owners = _handles(domain_data, "platform_owners", DOMAIN_REGISTRY, problems)
     domains = {}
     for slug, entry, where in _entries(domain_data, "domains", DOMAIN_REGISTRY, problems):
         domains[slug] = _parse_domain(slug, entry, where, problems)
@@ -318,19 +330,47 @@ def _entries(
             yield slug, entry, where
 
 
-def _owners(data: dict, key: str, where: str, problems: list[str], handles: bool) -> tuple:
+def _non_empty_list(data: dict, key: str, where: str, problems: list[str]) -> list:
     values = data.get(key)
     if not isinstance(values, list) or not values:
         problems.append(f"{where}: '{key}' must be a non-empty list")
-        return ()
+        return []
+    return values
+
+
+def _handles(data: dict, key: str, where: str, problems: list[str]) -> tuple[str, ...]:
     valid = []
-    for value in values:
+    for value in _non_empty_list(data, key, where, problems):
         if not isinstance(value, str) or not value.strip():
             problems.append(f"{where}: '{key}' has an empty or non-text value")
-        elif handles and not _HANDLE.fullmatch(value):
+        elif not _HANDLE.fullmatch(value):
             problems.append(f"{where}: '{value}' in '{key}' is not a GitHub handle such as @name")
         else:
             valid.append(value)
+    return tuple(valid)
+
+
+def _business_owners(entry: dict, where: str, problems: list[str]) -> tuple[BusinessOwner, ...]:
+    valid = []
+    values = _non_empty_list(entry, "business_owners", where, problems)
+    for number, value in enumerate(values, start=1):
+        owner = f"{where}: business owner {number}"
+        if not isinstance(value, dict):
+            problems.append(f"{owner} must have a role, name and email, not only '{value}'")
+            continue
+        found = [
+            f"{owner}: unknown field '{key}'" for key in value if key not in _BUSINESS_OWNER_FIELDS
+        ]
+        for key in _BUSINESS_OWNER_FIELDS:
+            text = value.get(key)
+            if not isinstance(text, str) or not text.strip():
+                found.append(f"{owner}: '{key}' is required")
+            elif key == "email" and not _EMAIL.fullmatch(text):
+                found.append(f"{owner}: '{text}' is not an email address")
+        if found:
+            problems.extend(found)
+        else:
+            valid.append(BusinessOwner(**value))
     return tuple(valid)
 
 
@@ -350,8 +390,8 @@ def _parse_domain(slug: str, entry: dict, where: str, problems: list[str]) -> Do
         slug,
         texts["name"],
         texts["description"],
-        _owners(entry, "business_owners", where, problems, False),
-        _owners(entry, "code_owners", where, problems, True),
+        _business_owners(entry, where, problems),
+        _handles(entry, "code_owners", where, problems),
         reserved is True,
     )
 

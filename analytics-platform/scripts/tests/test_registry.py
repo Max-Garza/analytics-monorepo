@@ -27,7 +27,6 @@ def test_consistent_repository_has_no_problems(snapshot: dict[str, str]) -> None
     [
         ("    name: Alpha\n", "", "alpha: 'name' is required"),
         ("The first domain.", '""', "alpha: 'description' is required"),
-        ("      - Alpha lead\n", "      []\n", "alpha: 'business_owners' must be a non-empty"),
         ('"@alpha-owner"', "alpha-owner", "'alpha-owner' in 'code_owners' is not a GitHub"),
         ("  alpha:", "  Alpha_One:", "Alpha_One: identifier must be lowercase"),
         ("    reserved: true\n", "", "'master' must have 'reserved: true'"),
@@ -44,6 +43,58 @@ def test_bad_domain_entry(
     files["domains/registry.yml"] = files["domains/registry.yml"].replace(old, new)
 
     assert any(expected in problem for problem in problems_for(files))
+
+
+ALPHA_OWNER = """\
+      - role: Alpha lead
+        name: Alpha Person
+        email: alpha@example.com
+"""
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (ALPHA_OWNER, "      []\n", "'business_owners' must be a non-empty list"),
+        (ALPHA_OWNER, "      - Alpha lead\n", "1 must have a role, name and email"),
+        ("- role: Alpha lead\n        name:", "- name:", "1: 'role' is required"),
+        ("        name: Alpha Person\n", "", "1: 'name' is required"),
+        ("        email: alpha@example.com\n", "", "1: 'email' is required"),
+        ("Alpha Person", '" "', "1: 'name' is required"),
+        ("alpha@example.com\n", "alpha@example.com\n        phone: 1\n", "unknown field 'phone'"),
+        ("alpha@example.com", "alpha.example.com", "'alpha.example.com' is not an email"),
+        ("alpha@example.com", "alpha@example", "'alpha@example' is not an email"),
+        ("alpha@example.com", "Al <alpha@example.com>", "is not an email"),
+    ],
+)
+def test_bad_business_owner(
+    old: str, new: str, expected: str, make_files: Callable[..., dict]
+) -> None:
+    """Each problem names the domain and what is wrong."""
+    files = make_files()
+    assert old in files["domains/registry.yml"]
+    files["domains/registry.yml"] = files["domains/registry.yml"].replace(old, new)
+
+    _, problems = registry.parse_registry(files)
+
+    assert any("alpha: " in problem and expected in problem for problem in problems)
+
+
+def test_domain_can_have_several_business_owners(make_files: Callable[..., dict]) -> None:
+    """Each owner is kept, in order."""
+    files = make_files()
+    second = ALPHA_OWNER.replace("Alpha", "Deputy").replace("alpha@", "deputy@")
+    files["domains/registry.yml"] = files["domains/registry.yml"].replace(
+        ALPHA_OWNER, ALPHA_OWNER + second
+    )
+
+    parsed, problems = registry.parse_registry(files)
+
+    assert problems == []
+    assert [owner.email for owner in parsed.domains["alpha"].business_owners] == [
+        "alpha@example.com",
+        "deputy@example.com",
+    ]
 
 
 @pytest.mark.parametrize(
