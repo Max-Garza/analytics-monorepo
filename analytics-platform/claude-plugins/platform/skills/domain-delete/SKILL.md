@@ -30,23 +30,26 @@ proposed edit for each. A declared dependency or a source folder's primary domai
 about ownership, so ask who takes it over. Edit only what the requester approves, then preview
 again. Do not work around a refusal by deleting anything by hand.
 
-## 3. Confirm
+## 3. Look for what the script cannot see
+
+The script matches full paths only. Before asking for confirmation, search the repository for
+relative links to the domain's folders, and for its identifier and name in prose, configuration
+and code. Show what you find, with a proposed edit for each.
+
+If other code depends on the domain, so that removing it means changing how that code works,
+say so and recommend stopping: that is a code change of its own, to be made first.
+
+## 4. Confirm
 
 Show the whole preview, and point out every file marked "cannot be restored from git". Ask for
-confirmation and wait. If the requester declines, undo the edits you made in step 2, so that
+confirmation and wait. If the requester declines, undo the edits you made in steps 2 and 3, so that
 nothing is left changed.
 
-## 4. Delete
+## 5. Delete
 
 ```sh
 uv run python analytics-platform/scripts/manage.py domain delete "<slug>" --yes
 ```
-
-## 5. Look for what the script cannot see
-
-The script matches full paths only. Search the repository for relative links to the deleted
-folders, and for the domain's identifier and name in prose, configuration and code. Report what
-you find and ask before changing it.
 
 ## 6. Verify
 

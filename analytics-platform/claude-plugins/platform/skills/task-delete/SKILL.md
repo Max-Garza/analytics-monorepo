@@ -27,13 +27,23 @@ on its package. Show all of them, with a proposed edit for each. Edit only what 
 approves, then preview again. A script or configuration that lists the task needs its entry
 removed, not the whole file. Do not work around a refusal by deleting anything by hand.
 
-## 3. Confirm
+## 3. Look for what the script cannot see
+
+The script matches the task's paths only. Before asking for confirmation, search the repository
+for relative links into the folder, and for the task's identifier in prose, configuration and
+code, including its use as a bare folder name. Show what you find, with a proposed edit for
+each.
+
+If other code depends on the task, so that removing it means changing how that code works,
+say so and recommend stopping: that is a code change of its own, to be made first.
+
+## 4. Confirm
 
 Show the whole preview, and point out every file marked "cannot be restored from git". Ask for
-confirmation and wait. If the requester declines, undo the edits you made in step 2, so that
+confirmation and wait. If the requester declines, undo the edits you made in steps 2 and 3, so that
 nothing is left changed.
 
-## 4. Delete
+## 5. Delete
 
 ```sh
 uv run python analytics-platform/scripts/manage.py task delete "<slug>" --yes
@@ -45,12 +55,6 @@ date with it:
 ```sh
 uv lock
 ```
-
-## 5. Look for what the script cannot see
-
-The script matches the task's paths only. Search the repository for relative links into the
-folder, and for the task's identifier in prose, configuration and code. Report what you find
-and ask before changing it.
 
 ## 6. Verify
 
