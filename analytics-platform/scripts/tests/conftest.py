@@ -18,7 +18,9 @@ domains:
     name: Master data
     description: Shared concepts.
     business_owners:
-      - Data lead
+      - role: Data lead
+        name: Data Person
+        email: data@example.com
     code_owners:
       - "@master-owner"
     reserved: true
@@ -26,7 +28,9 @@ domains:
     name: Alpha
     description: The first domain.  # kept too
     business_owners:
-      - Alpha lead
+      - role: Alpha lead
+        name: Alpha Person
+        email: alpha@example.com
     code_owners:
       - "@alpha-owner"
 """
