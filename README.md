@@ -132,7 +132,9 @@ may declare their own `secondary_domains`.
 
 ### Commands
 
-Run these as `uv run python analytics-platform/scripts/manage.py <command>`:
+[Claude skills](analytics-platform/README.md#claude-skills) can guide you through adding,
+editing and deleting domains and tasks. To run the commands yourself, use
+`uv run python analytics-platform/scripts/manage.py <command>`:
 
 | Command | What it does |
 |---|---|
@@ -149,6 +151,9 @@ Deleting is refused while work elsewhere declares the domain as secondary, a sou
 declares it as primary, or a file elsewhere mentions one of its paths; the message names each
 line to change first. Only full paths are
 recognised, so a relative link such as `../<domain>/` is not caught. `master` cannot be deleted.
+
+Deleting a task also removes it from the workspace in `pyproject.toml`, and is refused while
+another project depends on its package. Run `uv lock` afterwards.
 
 ### Clearing the demo
 

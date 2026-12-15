@@ -159,3 +159,29 @@ def test_reports_a_git_failure(tmp_path: Path, capsys: pytest.CaptureFixture[str
     """Outside a git repository the failure is explicit."""
     assert manage.main(["--root", str(tmp_path), "validate"]) == 1
     assert "git failed" in capsys.readouterr().err
+
+
+def test_task_delete_keeps_the_workspace_resolvable(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The preview names the project file, and uv still resolves after applying."""
+    project = '[project]\nname = "{}"\nversion = "0"\nrequires-python = ">=3.12"\n'
+    onboard = ("task", "onboard", "exports", "--description", "Out.", "--domain-folders")
+    assert run(repo, *onboard) == 0
+    files = {
+        "exports/pyproject.toml": project.format("exports") + "[tool.uv]\npackage = false\n",
+        "pyproject.toml": project.format("workspace")
+        + '[tool.uv.workspace]\nmembers = ["exports"]\n'
+        + "[tool.uv.sources]\nexports = { workspace = true }\n"
+        + '[dependency-groups]\ndev = ["exports"]\n',
+    }
+    for name, text in files.items():
+        (repo / name).write_text(text, encoding="utf-8", newline="\n")
+    capsys.readouterr()
+
+    assert run(repo, "task", "delete", "exports") == 0
+    assert "Would write pyproject.toml" in capsys.readouterr().out
+
+    assert run(repo, "task", "delete", "exports", "--yes") == 0
+    assert "exports" not in (repo / "pyproject.toml").read_text(encoding="utf-8")
+    subprocess.run(["uv", "lock", "--offline"], cwd=repo, check=True, capture_output=True)

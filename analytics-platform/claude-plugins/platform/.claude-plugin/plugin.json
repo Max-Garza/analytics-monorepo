@@ -1,0 +1,7 @@
+{
+  "name": "platform",
+  "description": "Onboard, edit and delete the repository's domains and tasks.",
+  "author": {
+    "name": "Analytics platform"
+  }
+}

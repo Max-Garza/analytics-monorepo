@@ -5,6 +5,7 @@ from collections.abc import Callable
 import operations
 import pytest
 from codeowners import CODEOWNERS
+from ruamel.yaml import YAML
 
 BETA = {
     "name": "Beta",
@@ -74,6 +75,20 @@ def test_onboarded_domain_is_complete_and_comments_survive(synced: dict[str, str
     assert "# Kept comment." in registry
     assert "# kept too" in registry
     assert '"@beta-owner"' in registry
+
+
+def test_long_description_wraps_without_trailing_spaces(synced: dict[str, str]) -> None:
+    """The linter rejects the trailing space that wrapping would otherwise leave."""
+    details = {**BETA, "description": " ".join(["billing"] * 30)}
+
+    registry = operations.plan_onboard_domain(synced, "beta", **details).writes[
+        "domains/registry.yml"
+    ]
+
+    assert not [line for line in registry.splitlines() if line != line.rstrip()]
+    assert (
+        YAML(typ="safe").load(registry)["domains"]["beta"]["description"] == details["description"]
+    )
 
 
 def test_deleting_an_onboarded_domain_restores_the_repository(synced: dict[str, str]) -> None:
@@ -280,3 +295,85 @@ def test_clearing_twice_is_refused(demo: dict[str, str]) -> None:
     result = apply(demo, operations.plan_clear_demo(demo))
 
     assert "already cleared" in refusal(lambda: operations.plan_clear_demo(result))
+
+
+ROOT_PROJECT = """\
+[project]
+name = "workspace"
+dependencies = []
+
+# Kept comment.
+[tool.uv.workspace]
+members = [
+    "libs/shared",
+    "apps",
+]
+
+[tool.uv.sources]
+shared = { workspace = true }
+screen-apps = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "shared",
+    "screen-apps",  # listed so that it is installed
+    "pytest",
+]
+"""
+
+
+@pytest.fixture
+def workspace(synced: dict[str, str]) -> dict[str, str]:
+    """A repository where the apps task has its own Python project."""
+    synced["pyproject.toml"] = ROOT_PROJECT
+    synced["apps/pyproject.toml"] = '[project]\nname = "Screen_Apps"\n'
+    synced["libs/shared/pyproject.toml"] = '[project]\nname = "shared"\ndependencies = []\n'
+    return synced
+
+
+def test_deleting_a_workspace_task_removes_its_declarations(workspace: dict[str, str]) -> None:
+    """Member, source and group entries go; comments and everything else stay."""
+    project = operations.plan_delete_task(workspace, "apps").writes["pyproject.toml"]
+
+    assert "screen-apps" not in project
+    assert '"apps"' not in project
+    assert "# Kept comment." in project
+    for kept in ('"libs/shared",', "shared = { workspace = true }", '"shared",', '"pytest",'):
+        assert kept in project
+
+
+def test_deleting_a_task_without_a_project_leaves_the_workspace(
+    workspace: dict[str, str],
+) -> None:
+    """There is nothing to remove for a task with no Python project."""
+    plan = operations.plan_delete_task(workspace, "reports")
+
+    assert "pyproject.toml" not in plan.writes
+
+
+@pytest.mark.parametrize(
+    ("path", "declaration"),
+    [
+        ("libs/shared/pyproject.toml", 'dependencies = ["screen.apps>=1"]'),
+        ("libs/shared/pyproject.toml", 'optional-dependencies = { ui = ["screen-apps"] }'),
+        ("pyproject.toml", 'dependencies = ["screen-apps"]'),
+    ],
+)
+def test_task_delete_is_refused_while_its_package_is_depended_on(
+    path: str, declaration: str, workspace: dict[str, str]
+) -> None:
+    """Removing the package would break the project that needs it."""
+    workspace[path] = f'[project]\nname = "needs-it"\n{declaration}\n'
+
+    reason = refusal(lambda: operations.plan_delete_task(workspace, "apps"))
+
+    assert f"{path}: depends on screen-apps" in reason
+
+
+def test_unreadable_project_file_stops_task_delete(workspace: dict[str, str]) -> None:
+    """A dependency that cannot be read must not be silently dropped."""
+    workspace["libs/shared/pyproject.toml"] = "[project\n"
+
+    reason = refusal(lambda: operations.plan_delete_task(workspace, "apps"))
+
+    assert "libs/shared/pyproject.toml: invalid TOML" in reason
