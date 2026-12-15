@@ -448,4 +448,5 @@ def _edit_yaml(text: str, edit: Callable[[dict], object]) -> str:
     edit(data)
     output = io.StringIO()
     yaml.dump(data, output)
-    return output.getvalue()
+    # Wrapping a long value leaves a space at the end of the line, which the linter rejects.
+    return re.sub(r"[ \t]+$", "", output.getvalue(), flags=re.MULTILINE)

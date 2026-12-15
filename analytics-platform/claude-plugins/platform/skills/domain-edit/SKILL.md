@@ -37,7 +37,8 @@ If you are on `main`, create a branch: `git switch -c domain-<slug>-update`.
 
 - Make the change and keep the rest of the document as it was.
 - When a process or architecture decision changed, add an entry to the matching decision log,
-  newest first, headed with today's date: what changed and why. Ask why if you were not told.
+  newest first, headed with the date of the decision, or today's date if none is given:
+  what changed and why. Ask why if you were not told.
 - When the display name changed, search for the old name and update the headings that use it.
 - `master` must stay `reserved: true`.
 

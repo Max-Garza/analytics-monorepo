@@ -48,7 +48,7 @@ In `domains/<slug>/`, record what the requester said:
 
 - `README.md`: the current process and links to source documents.
 - `process-decisions.md` and `architecture-decisions.md`: one entry per decision, newest first,
-  headed with today's date.
+  headed with the date of the decision, or today's date if none is given.
 
 Leave "Nothing recorded yet." wherever you were told nothing. Do not repeat the description or
 owners; the registry holds them.

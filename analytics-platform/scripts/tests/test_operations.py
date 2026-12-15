@@ -5,6 +5,7 @@ from collections.abc import Callable
 import operations
 import pytest
 from codeowners import CODEOWNERS
+from ruamel.yaml import YAML
 
 BETA = {
     "name": "Beta",
@@ -74,6 +75,20 @@ def test_onboarded_domain_is_complete_and_comments_survive(synced: dict[str, str
     assert "# Kept comment." in registry
     assert "# kept too" in registry
     assert '"@beta-owner"' in registry
+
+
+def test_long_description_wraps_without_trailing_spaces(synced: dict[str, str]) -> None:
+    """The linter rejects the trailing space that wrapping would otherwise leave."""
+    details = {**BETA, "description": " ".join(["billing"] * 30)}
+
+    registry = operations.plan_onboard_domain(synced, "beta", **details).writes[
+        "domains/registry.yml"
+    ]
+
+    assert not [line for line in registry.splitlines() if line != line.rstrip()]
+    assert (
+        YAML(typ="safe").load(registry)["domains"]["beta"]["description"] == details["description"]
+    )
 
 
 def test_deleting_an_onboarded_domain_restores_the_repository(synced: dict[str, str]) -> None:
