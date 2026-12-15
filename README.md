@@ -143,7 +143,9 @@ source_documents:
 
 `reviewed.yml`, beside the entry's documentation, records each document as someone last
 reviewed it. A script compares the two, without AI. When something differs, look at the change,
-update what it affects and record the review in the same pull request:
+update what it affects and record the review in the same pull request. The `domain-sync` and
+`task-sync` [Claude skills](analytics-platform/README.md#claude-skills) guide you through that;
+by hand:
 
 ```sh
 uv run python analytics-platform/scripts/source_documents.py status
@@ -170,7 +172,7 @@ it back on from the Actions tab.
 ### Commands
 
 [Claude skills](analytics-platform/README.md#claude-skills) can guide you through adding,
-editing and deleting domains and tasks. To run the commands yourself, use
+editing, deleting and syncing domains and tasks. To run the commands yourself, use
 `uv run python analytics-platform/scripts/manage.py <command>`:
 
 | Command | What it does |

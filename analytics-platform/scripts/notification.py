@@ -16,6 +16,8 @@ MARKER = "<!-- source-documents-report -->"
 CLOSING_COMMENT = "Every source document has been reviewed."
 UPDATE_COMMENT = "What awaits review has changed; see the description above."
 _SCRIPT = "uv run python analytics-platform/scripts/source_documents.py"
+# The platform plugin's skill for each kind of entry.
+_SKILLS = {"domains": "domain-sync", "tasks": "task-sync"}
 
 
 @dataclass(frozen=True)
@@ -73,7 +75,10 @@ def build_body(findings: Sequence[Finding], files_url: str) -> str:
             if change.kind != "removed":
                 name = f"[{name}]({files_url}/{quote(change.path)})"
             lines.append(f"- {change.kind}: {name}")
+        kind, slug = finding.owner.split("/")
         lines += [
+            "",
+            f"To review with Claude Code, run `/platform:{_SKILLS[kind]} {slug}`. By hand:",
             "",
             "```sh",
             f"{_SCRIPT} diff {finding.owner}",
