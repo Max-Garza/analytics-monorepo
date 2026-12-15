@@ -22,3 +22,5 @@ domains:
         email: jordan.example@example.com
     code_owners:
       - "@Max-Garza"
+    source_documents:
+      - _example-sops/hr

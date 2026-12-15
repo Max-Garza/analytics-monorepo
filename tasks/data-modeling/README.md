@@ -13,4 +13,4 @@ The repository-wide [workflow](../../README.md#workflow) applies.
 
 ## Source documents
 
-Nothing recorded yet.
+Any are listed under `source_documents` in the [task registry](../registry.yml).

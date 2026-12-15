@@ -19,7 +19,8 @@ requester answers.
 | Fact | Home |
 |---|---|
 | What belongs in the task, its layout and commands | `<slug>/README.md` |
-| Tools, workflow, source documents | `tasks/<slug>/README.md` |
+| Tools, workflow | `tasks/<slug>/README.md` |
+| Standards the task depends on | `source_documents` in `tasks/registry.yml` |
 | Where domain and source folders go | `tasks/registry.yml` |
 
 A file marked "Generated" must not be edited by hand. Change the source that its comment names,

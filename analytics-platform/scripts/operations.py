@@ -13,7 +13,9 @@ from pathlib import PurePosixPath
 import templates
 import tomlkit
 from codeowners import CODEOWNERS, build_codeowners
+from documents import is_under, listings, parse_record, record_path, render_record
 from registry import (
+    DOCUMENTS_FIELD,
     DOMAIN_REGISTRY,
     PLATFORM_FOLDERS,
     RESERVED_DOMAIN,
@@ -37,7 +39,7 @@ REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
 DEMO_DOMAIN = "hr"
 # Demo content outside the domain folders and source folders, which are found from the
 # registries. Add to this when a change puts demo content anywhere else.
-DEMO_PATHS = ("data",)
+DEMO_PATHS = ("_example-sops", "data")
 
 
 class RefusedError(Exception):
@@ -51,7 +53,7 @@ class RefusedError(Exception):
 
 @dataclass(frozen=True)
 class Plan:
-    """Changes to make to the repository."""
+    """Changes to make to the repository. ``removes`` names folders or single files."""
 
     writes: Mapping[str, str] = field(default_factory=dict)
     removes: tuple[str, ...] = ()
@@ -69,11 +71,32 @@ def validate(files: Snapshot) -> list[str]:
     registry, registry_problems = parse_registry(files)
     declared, ownership_problems = parse_ownership(files, registry)
     problems = registry_problems + ownership_problems + check_structure(files, registry)
+    problems += read_records(files, registry)[1]
     # Code owners built from unreadable input would only add a confusing second message.
     readable = not registry_problems and not ownership_problems
     if readable and files.get(CODEOWNERS) != build_codeowners(registry, declared):
         problems.append(f"{CODEOWNERS}: out of date (run '{REGENERATE}')")
     return problems
+
+
+def read_records(
+    files: Snapshot, registry: Registry
+) -> tuple[dict[str, dict[str, str]], list[str]]:
+    """Read every review record.
+
+    Args:
+        files: Repository snapshot.
+        registry: Parsed registries.
+
+    Returns:
+        What each owner has reviewed, and the problems with records that cannot be read.
+    """
+    records, problems = {}, []
+    for owner in listings(registry):
+        if (path := record_path(owner)) in files:
+            records[owner], found = parse_record(path, files[path])
+            problems += found
+    return records, problems
 
 
 def plan_codeowners(files: Snapshot) -> Plan:
@@ -232,8 +255,9 @@ def plan_delete_domain(files: Snapshot, slug: str) -> Plan:
 def plan_clear_demo(files: Snapshot) -> Plan:
     """Plan removing the demo domain and resetting ``master`` to what a new domain starts with.
 
-    Source folders owned by either go too. The data generator, the platform, the task folders
-    and other domains, with the source folders they own, are kept.
+    Source folders owned by either go too, and other entries stop listing anything removed.
+    The data generator, the platform, the task folders and other domains, with the source
+    folders they own, are kept.
 
     Args:
         files: Repository snapshot.
@@ -262,7 +286,9 @@ def plan_clear_demo(files: Snapshot) -> Plan:
         if ownership.declares_primary and ownership.primary in (DEMO_DOMAIN, RESERVED_DOMAIN)
     )
     removes = (*demo, *master, *sources, *DEMO_PATHS)
-    kept = _outside(files, removes)
+    forgotten, emptied = _forget_documents(files, registry, removes, starting)
+    removes = (*removes, *emptied)
+    kept = {**_outside(files, removes), **forgotten}
 
     blockers = _secondary_blockers(kept, declared, DEMO_DOMAIN)
     # References to demo folders, and to anything under master that will not come back.
@@ -272,8 +298,12 @@ def plan_clear_demo(files: Snapshot) -> Plan:
     if blockers:
         raise RefusedError(blockers)
 
-    text = _edit_yaml(files[DOMAIN_REGISTRY], lambda data: data["domains"].pop(DEMO_DOMAIN))
-    plan = _with_codeowners(files, {DOMAIN_REGISTRY: text, **starting}, removes)
+    text = _edit_yaml(
+        forgotten.get(DOMAIN_REGISTRY, files[DOMAIN_REGISTRY]),
+        lambda data: data["domains"].pop(DEMO_DOMAIN),
+    )
+    writes = {**forgotten, DOMAIN_REGISTRY: text, **starting}
+    plan = _with_codeowners(files, writes, removes)
     # Their folders are removed first, so unchanged starting files must be written again.
     return Plan({**plan.writes, **starting}, removes)
 
@@ -308,6 +338,65 @@ def plan_delete_task(files: Snapshot, slug: str) -> Plan:
 
     writes[TASK_REGISTRY] = _edit_yaml(files[TASK_REGISTRY], lambda data: data["tasks"].pop(slug))
     return _with_codeowners(files, writes, targets)
+
+
+def _forget_documents(
+    files: Snapshot, registry: Registry, removes: Sequence[str], restored: Collection[str]
+) -> tuple[dict[str, str], tuple[str, ...]]:
+    """Plan dropping what the demo clear removes from other entries' lists and records.
+
+    ``master`` is reset, so its whole list goes. Files that will be written again are not gone.
+
+    Returns:
+        The registries and records to rewrite, and the records left empty, to be removed.
+
+    Raises:
+        RefusedError: If a record cannot be read.
+    """
+    records, problems = read_records(files, registry)
+    if problems:
+        raise RefusedError(problems)
+
+    def gone(path: str) -> bool:
+        return is_under(path, removes) and path not in restored
+
+    writes, emptied = {}, []
+    for path, section, entries in (
+        (DOMAIN_REGISTRY, "domains", registry.domains),
+        (TASK_REGISTRY, "tasks", registry.tasks),
+    ):
+        relisted = {}
+        for slug, entry in entries.items():
+            reset = section == "domains" and slug == RESERVED_DOMAIN
+            left = [item for item in entry.source_documents if not (reset or gone(item))]
+            if len(left) != len(entry.source_documents):
+                relisted[slug] = left
+        if relisted:
+            writes[path] = _edit_yaml(files[path], _relist(section, relisted))
+    for owner, reviewed in records.items():
+        record = record_path(owner)
+        left = {item: mark for item, mark in reviewed.items() if not gone(item)}
+        # A record inside a removed folder goes with it.
+        if is_under(record, removes) or len(left) == len(reviewed):
+            continue
+        if left:
+            writes[record] = render_record(left)
+        else:
+            emptied.append(record)
+    return writes, tuple(emptied)
+
+
+def _relist(section: str, lists: Mapping[str, list[str]]) -> Callable[[dict], None]:
+    """Build an edit that replaces some entries' lists of source documents."""
+
+    def edit(data: dict) -> None:
+        for slug, left in lists.items():
+            if left:
+                data[section][slug][DOCUMENTS_FIELD] = left
+            else:
+                del data[section][slug][DOCUMENTS_FIELD]
+
+    return edit
 
 
 def _load(files: Snapshot) -> tuple[Registry, dict[str, Ownership]]:
@@ -399,8 +488,7 @@ def _require_new(slug: str, registered: Collection[str], registry_path: str) -> 
 
 
 def _outside(files: Snapshot, folders: Sequence[str]) -> dict[str, str]:
-    prefixes = tuple(f"{folder}/" for folder in folders)
-    return {path: text for path, text in files.items() if not path.startswith(prefixes)}
+    return {path: text for path, text in files.items() if not is_under(path, folders)}
 
 
 def _below(paths: Collection[str], folders: Sequence[str]) -> set[str]:

@@ -18,6 +18,9 @@ The two systems share no identifier, so steps 2 and 3 are not connected.
 - [HR information system](sources/hris.md)
 - [Applicant tracking system](sources/ats.md)
 
+Business procedures are listed under `source_documents` in the
+[domain registry](../registry.yml).
+
 ## Decisions
 
 - [Process decision log](process-decisions.md)
