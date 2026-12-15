@@ -21,7 +21,8 @@ Each fact has one home. Change it there and link to it from elsewhere.
 | Fact | Home |
 |---|---|
 | Name, description, owners | `domains/registry.yml` |
-| Current process, source document links | `domains/<slug>/README.md` |
+| Current process, data source documentation links | `domains/<slug>/README.md` |
+| Procedures the domain depends on | `source_documents` in `domains/registry.yml` |
 | Why the process is this way | `domains/<slug>/process-decisions.md` |
 | Technical choices | `domains/<slug>/architecture-decisions.md` |
 | Other domains that depend on a piece of work | `ownership.yml` in that work's folder |

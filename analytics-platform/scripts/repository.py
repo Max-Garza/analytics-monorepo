@@ -49,11 +49,11 @@ def has_files(root: Path, folder: str) -> bool:
 
 
 def files_to_remove(root: Path, folders: Sequence[str], git: Git = run_git) -> dict[str, bool]:
-    """List every file under some folders and whether git could bring it back.
+    """List every file under some folders, or named, and whether git could bring it back.
 
     Args:
         root: Repository root.
-        folders: Folders about to be removed.
+        folders: Folders or files about to be removed.
         git: Runs one git command.
 
     Returns:
@@ -62,7 +62,7 @@ def files_to_remove(root: Path, folders: Sequence[str], git: Git = run_git) -> d
     found = sorted(
         path.relative_to(root).as_posix()
         for folder in folders
-        for path in (root / folder).rglob("*")
+        for path in (root / folder, *(root / folder).rglob("*"))
         if path.is_file()
     )
     tracked = set(git(["ls-files", "-z"], root).split("\0"))
@@ -71,9 +71,11 @@ def files_to_remove(root: Path, folders: Sequence[str], git: Git = run_git) -> d
 
 
 def apply_plan(plan: Plan, root: Path) -> None:
-    """Remove the plan's folders, then write its files with LF line endings."""
+    """Remove the plan's folders and files, then write its files with LF line endings."""
     for folder in plan.removes:
-        if (root / folder).exists():
+        if (root / folder).is_file():
+            (root / folder).unlink()
+        elif (root / folder).exists():
             shutil.rmtree(root / folder)
     for name, text in plan.writes.items():
         path = root / name

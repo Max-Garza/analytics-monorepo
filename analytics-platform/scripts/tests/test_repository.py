@@ -1,10 +1,12 @@
 """Checks on this repository itself, so that the check command and CI enforce ownership."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
+import documents
 import manage
 import operations
 import pytest
@@ -19,6 +21,20 @@ DEPENDENT = "scaling-dependent"
 def test_domains_tasks_and_code_owners_are_consistent() -> None:
     """Failures list every problem; ``manage.py validate`` gives the same list."""
     assert operations.validate(repository.read_snapshot(ROOT)) == []
+
+
+def test_a_plan_can_remove_a_single_file(tmp_path: Path) -> None:
+    """The preview lists it, applying removes it and its neighbors stay."""
+    (tmp_path / "kept").mkdir()
+    (tmp_path / "kept" / "record.yml").write_text("a", encoding="utf-8")
+    (tmp_path / "kept" / "other.md").write_text("b", encoding="utf-8")
+    removes = ("kept/record.yml",)
+
+    found = repository.files_to_remove(tmp_path, removes, git=lambda args, root: "")
+    repository.apply_plan(operations.Plan(removes=removes), tmp_path)
+
+    assert found == {"kept/record.yml": False}
+    assert [path.name for path in (tmp_path / "kept").iterdir()] == ["other.md"]
 
 
 def _copy_repository(target: Path) -> None:
@@ -95,6 +111,15 @@ def test_the_demo_can_be_cleared_and_the_data_generated_again(tmp_path: Path) ->
         ).stdout
 
     before, data = generator(tmp_path), fingerprint(tmp_path)
+    registry, _ = operations.parse_registry(repository.read_snapshot(tmp_path))
+    demo_folders = operations.DEMO_PATHS
+    listed = [
+        path
+        for paths in documents.listings(registry).values()
+        for path in paths
+        if documents.is_under(path, demo_folders)
+    ]
+    assert listed
 
     assert manage.main(["--root", str(tmp_path), "demo", "clear", "--yes"]) == 0
 
@@ -102,5 +127,16 @@ def test_the_demo_can_be_cleared_and_the_data_generated_again(tmp_path: Path) ->
     assert operations.validate(files) == []
     assert not (tmp_path / "domains" / demo).exists()
     assert not [name for name in files if demo in Path(name).parts]
+    cleared, _ = operations.parse_registry(files)
+    records, _ = operations.read_records(files, cleared)
+    remaining = [path for paths in documents.listings(cleared).values() for path in paths]
+    remaining += [path for record in records.values() for path in record]
+    assert not [path for path in remaining if documents.is_under(path, demo_folders)]
+    assert not (tmp_path / "_example-sops").exists()
+    assert not [
+        name
+        for name, text in files.items()
+        if name.endswith(".md") and re.search(r"\]\([^)]*_example-sops", text)
+    ]
     assert generator(tmp_path) == before
     assert fingerprint(tmp_path) == data

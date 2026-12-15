@@ -19,16 +19,25 @@ OWNERSHIP_FILE = "ownership.yml"
 RESERVED_DOMAIN = "master"
 # Top-level folders that are not tasks. Hidden folders are ignored as well.
 PLATFORM_FOLDERS = frozenset(
-    {"_data-generation", "analytics-platform", "domains", "openspec", "tasks"}
+    {"_data-generation", "_example-sops", "analytics-platform", "domains", "openspec", "tasks"}
 )
 
 _SLUG = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 _HANDLE = re.compile(r"@[\w.-]+(/[\w.-]+)?")
 # Only the shape of an address: whether it delivers cannot be checked offline.
 _EMAIL = re.compile(r"[^@\s]+@[^@\s.]+(\.[^@\s.]+)+")
-_DOMAIN_FIELDS = {"name", "description", "business_owners", "code_owners", "reserved"}
+# The optional list, in either registry, of the documents an entry depends on.
+DOCUMENTS_FIELD = "source_documents"
+_DOMAIN_FIELDS = {
+    "name",
+    "description",
+    "business_owners",
+    "code_owners",
+    "reserved",
+    DOCUMENTS_FIELD,
+}
 _BUSINESS_OWNER_FIELDS = ("role", "name", "email")
-_TASK_FIELDS = {"domain_folders", "source_folders"}
+_TASK_FIELDS = {"domain_folders", "source_folders", DOCUMENTS_FIELD}
 
 Snapshot = Mapping[str, str]
 
@@ -52,6 +61,7 @@ class Domain:
     business_owners: tuple[BusinessOwner, ...]
     code_owners: tuple[str, ...]
     reserved: bool = False
+    source_documents: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -65,6 +75,7 @@ class Task:
     slug: str
     domain_folders: tuple[str, ...]
     source_folders: tuple[str, ...] = ()
+    source_documents: tuple[str, ...] = ()
 
     def locations(self) -> tuple[str, ...]:
         """Return the repository paths that hold this task's domain folders."""
@@ -281,6 +292,8 @@ def check_structure(files: Snapshot, registry: Registry) -> list[str]:
         for folder in sorted(_subfolders(files, parent) - set(known)):
             problems.append(f"{parent}/{folder}/: has no registry entry")
 
+    problems.extend(_missing_documents(files, registry))
+
     for location in registry.locations():
         present = _subfolders(files, location)
         for slug in registry.domains:
@@ -289,6 +302,15 @@ def check_structure(files: Snapshot, registry: Registry) -> list[str]:
         for folder in sorted(present - set(registry.domains)):
             problems.append(f"{location}/{folder}/: not a registered domain")
     return problems
+
+
+def _missing_documents(files: Snapshot, registry: Registry) -> Iterator[str]:
+    entries = [(DOMAIN_REGISTRY, entry) for entry in registry.domains.values()]
+    entries += [(TASK_REGISTRY, entry) for entry in registry.tasks.values()]
+    for path, entry in entries:
+        for listed in entry.source_documents:
+            if listed not in files and not any(name.startswith(f"{listed}/") for name in files):
+                yield f"{path}: {entry.slug}: source document '{listed}' does not exist"
 
 
 def _subfolders(files: Snapshot, parent: str) -> set[str]:
@@ -393,6 +415,7 @@ def _parse_domain(slug: str, entry: dict, where: str, problems: list[str]) -> Do
         _business_owners(entry, where, problems),
         _handles(entry, "code_owners", where, problems),
         reserved is True,
+        _documents(entry, where, problems),
     )
 
 
@@ -402,7 +425,31 @@ def _parse_task(slug: str, entry: dict, where: str, problems: list[str]) -> Task
     seen: list[str] = []
     domain_folders = _folders(entry.get("domain_folders"), "domain", seen, where, problems)
     source = _folders(entry.get("source_folders", []), "source", seen, where, problems)
-    return Task(slug, domain_folders, source)
+    return Task(slug, domain_folders, source, _documents(entry, where, problems))
+
+
+def _documents(entry: dict, where: str, problems: list[str]) -> tuple[str, ...]:
+    values = entry.get(DOCUMENTS_FIELD, [])
+    if not isinstance(values, list):
+        problems.append(f"{where}: '{DOCUMENTS_FIELD}' must be a list")
+        return ()
+    valid: list[str] = []
+    for value in values:
+        if not _is_repository_path(value):
+            problems.append(f"{where}: '{value}' is not a path inside the repository")
+        elif value in valid:
+            problems.append(f"{where}: '{value}' is listed twice")
+        else:
+            valid.append(value)
+    return tuple(valid)
+
+
+def _is_repository_path(value: object) -> bool:
+    """Say whether a value is a plain relative POSIX path that stays inside the repository."""
+    if not isinstance(value, str) or "\\" in value or ":" in value:
+        return False
+    path = PurePosixPath(value)
+    return str(path) == value != "." and not path.is_absolute() and ".." not in path.parts
 
 
 def _folders(

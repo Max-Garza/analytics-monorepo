@@ -8,6 +8,8 @@ organized by source declares an owner, and clears the demo content;
 the root [README](../README.md#commands) lists its commands. `scripts/check.py` runs every
 quality gate.
 `scripts/pipeline.py` runs, serves and verifies the pipeline, which spans several tasks.
+`scripts/source_documents.py` reports, shows and records changes to
+[source documents](../README.md#source-documents).
 
 ## Claude skills
 

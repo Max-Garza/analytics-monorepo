@@ -38,6 +38,7 @@ Ruff, SQLFluff, yamllint, pytest, pre-commit and GitHub Actions for development.
 | [`predictive-modeling/`](predictive-modeling/README.md) | Rule engines and machine learning |
 | [`reverse-etl/`](reverse-etl/README.md) | Deliverables produced from warehouse data |
 | [`_data-generation/`](_data-generation/README.md) | Synthetic source data |
+| `_example-sops/` | Made-up procedures and standards, part of the demo |
 
 ## Setup
 
@@ -130,6 +131,42 @@ secondary_domains:  # optional
 Only a source folder may name a `primary_domain`. Folders beneath it inherit that primary and
 may declare their own `secondary_domains`.
 
+### Source documents
+
+A domain or task can depend on documents, such as a procedure or an engineering standard. Its
+registry entry lists them, each a file or a folder inside the repository:
+
+```yaml
+source_documents:
+  - _example-sops/hr   # a folder or a file
+```
+
+`reviewed.yml`, beside the entry's documentation, records each document as someone last
+reviewed it. A script compares the two, without AI. When something differs, look at the change,
+update what it affects and record the review in the same pull request:
+
+```sh
+uv run python analytics-platform/scripts/source_documents.py status
+uv run python analytics-platform/scripts/source_documents.py diff domains/<slug>
+uv run python analytics-platform/scripts/source_documents.py record domains/<slug>
+```
+
+`record` also takes paths, to record only some documents. A document awaiting review never
+fails the check command.
+
+Every Monday the [source documents workflow](.github/workflows/source-documents.yml) keeps one
+GitHub issue, labeled `source-documents`, listing what awaits review and mentioning its code
+owners. It closes the issue once nothing is left, needs no API key, and never records a review.
+On a pull request that changes the workflow, the scripts, the registries or the documents, it
+only shows what it would do, in the run's summary. To run it by hand:
+
+```sh
+gh workflow run source-documents.yml
+```
+
+GitHub pauses scheduled workflows in a public repository after 60 days without activity; turn
+it back on from the Actions tab.
+
 ### Commands
 
 [Claude skills](analytics-platform/README.md#claude-skills) can guide you through adding,
@@ -166,7 +203,8 @@ uv run python analytics-platform/scripts/manage.py demo clear --yes
 
 The first lists the changes; the second applies them. It removes the `hr` domain with its
 documentation and work, resets `master` to what a newly added domain has, deletes the source
-folders either of them owns, and deletes `data/`.
+folders either of them owns, deletes `data/` and `_example-sops/`, and stops other entries
+listing anything it removed.
 The structure, the platform and the data generator are untouched, so you can still generate the
 demo data. It refuses once `hr` is gone, and while anything it would keep depends on what it
 would remove.
