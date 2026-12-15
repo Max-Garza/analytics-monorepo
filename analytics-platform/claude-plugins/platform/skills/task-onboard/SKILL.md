@@ -36,7 +36,8 @@ uv run python analytics-platform/scripts/manage.py task onboard "<slug>" \
 ```
 
 `--domain-folders` takes one or more paths inside the task. Use `.` for the top level. Give the
-option with no value for a task without domain folders. If the script refuses, report every
+option with no value for a task without domain folders.
+`.` cannot be combined with other paths, and no path may be inside another. If the script refuses, report every
 reason it gives. Do not create the folders by hand.
 
 ## 3. Document

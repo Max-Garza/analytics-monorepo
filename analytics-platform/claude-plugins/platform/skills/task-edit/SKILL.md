@@ -31,6 +31,10 @@ If you are on `main`, create a branch: `git switch -c task-<slug>-update`.
 
 Make the change and keep the rest of the document as it was.
 
+`.` (the top level) cannot be combined with other locations, and no location may be inside
+another. Changing a task from `.` to sub-types therefore means moving its existing work; ask
+before you do.
+
 When you add a location to `domain_folders`, create the domain folders in it:
 
 ```sh
