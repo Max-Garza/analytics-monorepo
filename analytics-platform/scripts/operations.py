@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 import templates
+import tomlkit
 from codeowners import CODEOWNERS, build_codeowners
 from registry import (
     DOMAIN_REGISTRY,
@@ -27,7 +28,9 @@ from registry import (
 )
 from ruamel.yaml import YAML
 from ruamel.yaml.scalarstring import DoubleQuotedScalarString
+from tomlkit.exceptions import TOMLKitError
 
+PROJECT_FILE = "pyproject.toml"
 REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
 # The example business domain that ships with the repository.
 DEMO_DOMAIN = "hr"
@@ -275,14 +278,15 @@ def plan_clear_demo(files: Snapshot) -> Plan:
 
 
 def plan_delete_task(files: Snapshot, slug: str) -> Plan:
-    """Plan removing a task, its documentation and its folder.
+    """Plan removing a task, its documentation, its folder and its workspace declarations.
 
     Args:
         files: Repository snapshot.
         slug: Task to remove.
 
     Raises:
-        RefusedError: If the task is unknown or anything outside it refers to its paths.
+        RefusedError: If the task is unknown, anything outside it refers to its paths, another
+            project depends on its package, or a project file cannot be read.
     """
     registry, _ = _load(files)
     if slug not in registry.tasks:
@@ -291,11 +295,18 @@ def plan_delete_task(files: Snapshot, slug: str) -> Plan:
     targets = (slug, f"tasks/{slug}")
     name = re.escape(slug)
     pattern = rf"(?<![\w-])(?:tasks/{name}(?![\w-])|{name}/)"
-    if blockers := _references(_outside(files, targets), pattern):
+    outside = _outside(files, targets)
+    blockers = _references(outside, pattern)
+    writes = {}
+    if package := _package_name(files, f"{slug}/{PROJECT_FILE}"):
+        blockers += _dependents(outside, package)
+        if PROJECT_FILE in files:
+            writes[PROJECT_FILE] = _without_member(files[PROJECT_FILE], slug, package)
+    if blockers:
         raise RefusedError(blockers)
 
-    text = _edit_yaml(files[TASK_REGISTRY], lambda data: data["tasks"].pop(slug))
-    return _with_codeowners(files, {TASK_REGISTRY: text}, targets)
+    writes[TASK_REGISTRY] = _edit_yaml(files[TASK_REGISTRY], lambda data: data["tasks"].pop(slug))
+    return _with_codeowners(files, writes, targets)
 
 
 def _load(files: Snapshot) -> tuple[Registry, dict[str, Ownership]]:
@@ -313,6 +324,70 @@ def _secondary_blockers(kept: Snapshot, declared: Mapping[str, Ownership], slug:
         for path, ownership in declared.items()
         if path in kept and slug in ownership.secondaries
     ]
+
+
+def _read_toml(files: Snapshot, path: str) -> tomlkit.TOMLDocument:
+    try:
+        return tomlkit.parse(files[path])
+    except TOMLKitError as error:
+        raise RefusedError([f"{path}: invalid TOML: {error}"]) from error
+
+
+def _normalize(requirement: str) -> str:
+    """Return the package a requirement such as ``Some_Name>=1`` names, as ``some-name``."""
+    name = re.match(r"\s*([A-Za-z0-9._-]*)", requirement)[1]
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _package_name(files: Snapshot, path: str) -> str | None:
+    """Return the package a project file declares, or None if there is no project."""
+    if path not in files:
+        return None
+    name = _read_toml(files, path).get("project", {}).get("name")
+    return _normalize(name) if name else None
+
+
+def _dependents(files: Snapshot, package: str) -> list[str]:
+    """Report the projects that depend on a package.
+
+    The root project's dependency groups are not counted: they only list the workspace.
+    """
+    found = []
+    for path in sorted(files):
+        if PurePosixPath(path).name != PROJECT_FILE:
+            continue
+        data = _read_toml(files, path)
+        project = data.get("project", {})
+        lists = [project.get("dependencies", [])]
+        lists += project.get("optional-dependencies", {}).values()
+        if path != PROJECT_FILE:
+            lists += data.get("dependency-groups", {}).values()
+        if any(
+            isinstance(item, str) and _normalize(item) == package
+            for items in lists
+            for item in items
+        ):
+            found.append(f"{path}: depends on {package}")
+    return found
+
+
+def _without_member(text: str, folder: str, package: str) -> str:
+    """Remove one workspace member from the root project file, keeping its layout."""
+    data = tomlkit.parse(text)
+    uv = data.get("tool", {}).get("uv", {})
+    _drop(uv.get("workspace", {}).get("members", []), lambda item: item.rstrip("/") == folder)
+    sources = uv.get("sources", {})
+    for name in [name for name in sources if _normalize(name) == package]:
+        del sources[name]
+    for group in data.get("dependency-groups", {}).values():
+        _drop(group, lambda item: isinstance(item, str) and _normalize(item) == package)
+    return tomlkit.dumps(data)
+
+
+def _drop(items: list, unwanted: Callable[[object], bool]) -> None:
+    for index in reversed(range(len(items))):
+        if unwanted(items[index]):
+            del items[index]
 
 
 def _require_new(slug: str, registered: Collection[str], registry_path: str) -> None:

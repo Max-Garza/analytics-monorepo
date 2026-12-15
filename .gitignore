@@ -45,5 +45,3 @@ spec_component.md
 .agents/skills/openspec*/
 .agents/skills/.openspec-target
 
-# Empty placeholder until the platform plugin is built
-/analytics-platform/claude-plugins/
