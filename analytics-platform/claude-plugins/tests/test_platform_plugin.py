@@ -7,6 +7,7 @@ from pathlib import Path
 
 import manage
 import pytest
+import source_documents
 from ruamel.yaml import YAML
 
 MARKETPLACE_ROOT = Path(__file__).parents[1]
@@ -22,15 +23,22 @@ def split_skill(text: str) -> tuple[dict, str]:
     return YAML(typ="safe", pure=True).load(match[1]), match[2]
 
 
-def quoted_commands(body: str) -> list[list[str]]:
-    """Return the arguments of every ``manage.py`` command in a skill's code blocks."""
+# Scripts a skill may quote, each of which exposes its command line.
+PARSERS = {
+    "manage.py": manage.build_parser,
+    "source_documents.py": source_documents.build_parser,
+}
+
+
+def quoted_commands(body: str) -> list[tuple[str, list[str]]]:
+    """Return each known script and its arguments, from a skill's code blocks."""
     commands = []
     for block in re.findall(r"^```\w*\n(.*?)^```", body, re.DOTALL | re.MULTILINE):
         for line in block.replace("\\\n", " ").splitlines():
             words = shlex.split(line)
             for index, word in enumerate(words):
-                if word.endswith("manage.py"):
-                    commands.append(words[index + 1 :])
+                if (script := Path(word).name) in PARSERS:
+                    commands.append((script, words[index + 1 :]))
     return commands
 
 
@@ -50,13 +58,16 @@ def skill_problems(folder: str, text: str) -> list[str]:
         problems.append("name does not match its folder")
     if not header.get("description"):
         problems.append("has no description")
-    if folder.endswith("-delete") and header.get("disable-model-invocation") is not True:
+    by_hand = header.get("disable-model-invocation") is True
+    if folder.endswith("-delete") and not by_hand:
         problems.append("deletes, so must set disable-model-invocation: true")
-    for command in quoted_commands(body):
+    if folder.endswith("-sync") and not by_hand:
+        problems.append("opens pull requests, so must set disable-model-invocation: true")
+    for script, command in quoted_commands(body):
         try:
-            manage.build_parser().parse_args(command)
+            PARSERS[script]().parse_args(command)
         except SystemExit:
-            problems.append(f"manage.py does not accept: {' '.join(command)}")
+            problems.append(f"{script} does not accept: {' '.join(command)}")
     return problems
 
 
@@ -76,7 +87,7 @@ def test_expected_skills_exist() -> None:
     assert set(SKILLS) == {
         f"{kind}-{action}"
         for kind in ("domain", "task")
-        for action in ("onboard", "edit", "delete")
+        for action in ("onboard", "edit", "delete", "sync")
     }
 
 
@@ -86,9 +97,9 @@ def test_skill_is_well_formed(folder: str) -> None:
     assert skill_problems(folder, SKILLS[folder].read_text(encoding="utf-8")) == []
 
 
-def skill(header: str, command: str = "validate") -> str:
+def skill(header: str, command: str = "validate", script: str = "manage.py") -> str:
     """Build a skill that quotes one command."""
-    return f"---\n{header}\n---\n\n```sh\nuv run python scripts/manage.py {command}\n```\n"
+    return f"---\n{header}\n---\n\n```sh\nuv run python scripts/{script} {command}\n```\n"
 
 
 @pytest.mark.parametrize(
@@ -96,6 +107,12 @@ def skill(header: str, command: str = "validate") -> str:
     [
         ("a-edit", skill("name: a-edit\ndescription: x", "domain rename y"), "does not accept"),
         ("a-delete", skill("name: a-delete\ndescription: x"), "disable-model-invocation"),
+        ("a-sync", skill("name: a-sync\ndescription: x"), "disable-model-invocation"),
+        (
+            "a-edit",
+            skill("name: a-edit\ndescription: x", "approve y", "source_documents.py"),
+            "source_documents.py does not accept",
+        ),
         ("a-edit", skill("name: other\ndescription: x"), "does not match"),
         ("a-edit", skill("name: a-edit"), "no description"),
         ("a-edit", "No frontmatter.\n", "no description"),

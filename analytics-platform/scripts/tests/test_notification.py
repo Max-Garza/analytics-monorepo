@@ -28,6 +28,22 @@ def test_body_lists_each_entry_with_owners_and_commands() -> None:
     assert body == build_body(FINDINGS, URL)
 
 
+@pytest.mark.parametrize(
+    ("owner", "command"),
+    [
+        ("domains/alpha", "/platform:domain-sync alpha"),
+        ("tasks/reports", "/platform:task-sync reports"),
+    ],
+)
+def test_body_names_the_skill_for_each_entry(owner: str, command: str) -> None:
+    """A domain and a task are reviewed with different skills, named in their own section."""
+    sections = build_body(FINDINGS, URL).split("\n## ")
+
+    [section] = [part for part in sections if part.startswith(f"`{owner}`")]
+
+    assert f"`{command}`" in section
+
+
 def test_title_counts_each_document_once() -> None:
     """Two entries listing one document is still one document."""
     assert build_title(FINDINGS) == "Source documents awaiting review: 2"

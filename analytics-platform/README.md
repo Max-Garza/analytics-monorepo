@@ -29,11 +29,17 @@ claude plugin install platform@analytics-monorepo --scope local
 | `/platform:domain-onboard` | Interviews you, adds a domain and documents it |
 | `/platform:domain-edit` | Updates a domain's owners, process or decision logs |
 | `/platform:domain-delete` | Previews, clears blocking references and deletes a domain |
+| `/platform:domain-sync` | Updates a domain's documentation for changed source documents |
 | `/platform:task-onboard` | Interviews you, adds a task folder and documents it |
 | `/platform:task-edit` | Updates a task's documentation and layout |
 | `/platform:task-delete` | Previews, clears blocking references and deletes a task |
+| `/platform:task-sync` | Finds where a task breaks its changed source documents and fixes it |
 
 Claude may use the two edit skills on its own, for example when a request contradicts the
-documentation, and asks before changing it. Only you can start a delete skill.
+documentation, and asks before changing it. Only you can start a delete or sync skill.
+
+A sync skill ends in a pull request, which it opens only after you approve its text. That needs
+the [`gh`](https://cli.github.com) CLI, signed in; without it, the skill gives the steps to do
+it by hand.
 
 The plugin loads from your working copy; run `/reload-plugins` after editing a skill.
