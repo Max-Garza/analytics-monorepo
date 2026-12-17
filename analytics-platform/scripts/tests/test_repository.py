@@ -120,6 +120,7 @@ def test_the_demo_can_be_cleared_and_the_data_generated_again(tmp_path: Path) ->
         if documents.is_under(path, demo_folders)
     ]
     assert listed
+    workflows = {path.name for path in (tmp_path / ".github/workflows").iterdir()}
 
     assert manage.main(["--root", str(tmp_path), "demo", "clear", "--yes"]) == 0
 
@@ -133,6 +134,8 @@ def test_the_demo_can_be_cleared_and_the_data_generated_again(tmp_path: Path) ->
     remaining += [path for record in records.values() for path in record]
     assert not [path for path in remaining if documents.is_under(path, demo_folders)]
     assert not (tmp_path / "_example-sops").exists()
+    left = {path.name for path in (tmp_path / ".github/workflows").iterdir()}
+    assert workflows - left == {"cleared-demo.yml"}
     assert not [
         name
         for name, text in files.items()

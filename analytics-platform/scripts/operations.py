@@ -39,7 +39,7 @@ REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
 DEMO_DOMAIN = "hr"
 # Demo content outside the domain folders and source folders, which are found from the
 # registries. Add to this when a change puts demo content anywhere else.
-DEMO_PATHS = ("_example-sops", "data")
+DEMO_PATHS = ("_example-sops", "data", ".github/workflows/cleared-demo.yml")
 
 
 class RefusedError(Exception):
