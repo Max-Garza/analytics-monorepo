@@ -207,7 +207,8 @@ uv run python analytics-platform/scripts/manage.py demo clear --yes
 The first lists the changes; the second applies them. It removes the `hr` domain with its
 documentation and work, resets `master` to what a newly added domain has, deletes the source
 folders either of them owns, deletes `data/` and `_example-sops/`, and stops other entries
-listing anything it removed.
+listing anything it removed. It also deletes the `cleared-demo.yml` workflow, which tries these
+steps on every pull request here and would have nothing left to clear.
 The structure, the platform and the data generator are untouched, so you can still generate the
 demo data. It refuses once `hr` is gone, and while anything it would keep depends on what it
 would remove.
