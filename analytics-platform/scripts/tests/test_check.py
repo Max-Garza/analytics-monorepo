@@ -40,17 +40,7 @@ def test_passes_when_there_are_no_files_to_check(tmp_path: Path) -> None:
     assert check.main(tmp_path, check.FILE_GATES) == 0
 
 
-def test_fails_and_identifies_the_gate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """A real violation makes the command unsuccessful and leaves the file alone."""
-    source = b"import os\n"
-    bad = tmp_path / "bad.py"
-    bad.write_bytes(source)
-
-    assert check.main(tmp_path, check.FILE_GATES) == 1
-    assert "Failed gates: ruff lint" in capsys.readouterr().out
-    assert bad.read_bytes() == source
-
-
+# tasks:begin
 def test_the_pipeline_is_verified_last_as_a_script(tmp_path: Path) -> None:
     """The check command runs the pipeline script itself, not a module."""
     commands: list[Sequence[str]] = []
@@ -62,3 +52,15 @@ def test_the_pipeline_is_verified_last_as_a_script(tmp_path: Path) -> None:
     check.run_gates(check.GATES, tmp_path, record)
 
     assert commands[-1] == (sys.executable, "analytics-platform/scripts/pipeline.py", "verify")
+
+
+# tasks:end
+def test_fails_and_identifies_the_gate(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A real violation makes the command unsuccessful and leaves the file alone."""
+    source = b"import os\n"
+    bad = tmp_path / "bad.py"
+    bad.write_bytes(source)
+
+    assert check.main(tmp_path, check.FILE_GATES) == 1
+    assert "Failed gates: ruff lint" in capsys.readouterr().out
+    assert bad.read_bytes() == source

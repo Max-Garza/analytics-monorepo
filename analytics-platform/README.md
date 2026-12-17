@@ -6,11 +6,17 @@ standards (`docs/`) and Claude plugins (`claude-plugins/`).
 `scripts/manage.py` adds, deletes and validates domains and tasks, checks that every folder
 organized by source declares an owner, and clears the demo content;
 the root [README](../README.md#commands) lists its commands. `scripts/check.py` runs every
-quality gate.
-`scripts/pipeline.py` runs, serves and verifies the pipeline, which spans several tasks.
-`scripts/source_documents.py` reports, shows and records changes to
+quality gate. `scripts/source_documents.py` reports, shows and records changes to
 [source documents](../README.md#source-documents).
 
+<!-- tasks:begin -->
+`scripts/pipeline.py` runs, serves and verifies the pipeline, which spans several tasks.
+
+Parts of shared files between `tasks:begin` and `tasks:end` comments only serve the demo's tasks.
+[Clearing the tasks](../README.md#clearing-the-tasks-too) removes them, so mark anything you add
+that depends on one.
+
+<!-- tasks:end -->
 ## Claude skills
 
 The `platform` plugin guides [Claude Code](https://code.claude.com/docs) through managing

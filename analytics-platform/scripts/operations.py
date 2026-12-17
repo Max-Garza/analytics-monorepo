@@ -14,6 +14,7 @@ import templates
 import tomlkit
 from codeowners import CODEOWNERS, build_codeowners
 from documents import is_under, listings, parse_record, record_path, render_record
+from marked_parts import without_marked_parts
 from registry import (
     DOCUMENTS_FIELD,
     DOMAIN_REGISTRY,
@@ -34,12 +35,27 @@ from ruamel.yaml.scalarstring import DoubleQuotedScalarString
 from tomlkit.exceptions import TOMLKitError
 
 PROJECT_FILE = "pyproject.toml"
+LOCK_FILE = "uv.lock"
+README = "README.md"
 REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
 # The example business domain that ships with the repository.
 DEMO_DOMAIN = "hr"
 # Demo content outside the domain folders and source folders, which are found from the
 # registries. Add to this when a change puts demo content anywhere else.
 DEMO_PATHS = ("_example-sops", "data", ".github/workflows/cleared-demo.yml")
+# Platform files and folders that only serve the demo's tasks. Folder and name are kept apart
+# because a full path here would count as a reference to something being removed.
+_SCRIPTS = "analytics-platform/scripts"
+TASK_LIBRARIES = tuple(
+    f"analytics-platform/libs/{name}" for name in ("analytics_data", "analytics_streamlit")
+)
+TASK_PLATFORM_PATHS = (
+    *TASK_LIBRARIES,
+    *(f"{_SCRIPTS}/{name}.py" for name in ("cube_server", "model_owners", "pipeline", "verify")),
+    *(f"{_SCRIPTS}/tests/test_{name}.py" for name in ("model_owners", "pipeline", "verify")),
+    "conftest.py",
+    ".streamlit",
+)
 
 
 class RefusedError(Exception):
@@ -200,7 +216,13 @@ def plan_onboard_task(
         raise RefusedError(["a description is required"])
 
     entry = {"domain_folders": list(domain_folders)}
-    text = _edit_yaml(files[TASK_REGISTRY], lambda data: data["tasks"].update({slug: entry}))
+
+    def add(data: dict) -> None:
+        # An empty mapping is written as {}, and would keep that one-line style when filled.
+        data["tasks"] = data["tasks"] or {}
+        data["tasks"][slug] = entry
+
+    text = _edit_yaml(files[TASK_REGISTRY], add)
     title = slug.replace("-", " ").capitalize()
     writes = {
         TASK_REGISTRY: text,
@@ -306,6 +328,69 @@ def plan_clear_demo(files: Snapshot) -> Plan:
     plan = _with_codeowners(files, writes, removes)
     # Their folders are removed first, so unchanged starting files must be written again.
     return Plan({**plan.writes, **starting}, removes)
+
+
+def plan_clear_demo_and_tasks(files: Snapshot) -> Plan:
+    """Plan clearing the demo and removing every task with the platform code that serves it.
+
+    Args:
+        files: Repository snapshot.
+
+    Raises:
+        RefusedError: If the demo cannot be cleared, another domain is registered, or anything
+            kept depends on what would be removed.
+    """
+    cleared = plan_clear_demo(files)
+    others = set(_load(files)[0].domains) - {DEMO_DOMAIN, RESERVED_DOMAIN}
+    if others:
+        raise RefusedError(
+            [
+                f"'{slug}' is registered, and its work in the tasks would go"
+                for slug in sorted(others)
+            ]
+        )
+    rest = _plan_remove_all_tasks({**_outside(files, cleared.removes), **cleared.writes})
+    writes = {**_outside(cleared.writes, rest.removes), **rest.writes}
+    return Plan(writes, (*cleared.removes, *rest.removes))
+
+
+def _plan_remove_all_tasks(files: Snapshot) -> Plan:
+    registry, _ = _load(files)
+    folders = tuple(registry.tasks)
+    removes = (*folders, *(f"tasks/{slug}" for slug in folders), *TASK_PLATFORM_PATHS)
+    kept = _outside(files, removes)
+
+    edited, blockers = {}, []
+    for path, text in kept.items():
+        try:
+            edited[path] = without_marked_parts(text)
+        except ValueError as error:
+            blockers.append(f"{path}: {error}")
+    names = "|".join(map(re.escape, folders))
+    if folders and README in edited:
+        # Comments cannot mark rows, as they would end the table.
+        row = rf"^\|.*\]\((?:{names})/.*\n"
+        edited[README] = re.sub(row, "", edited[README], flags=re.MULTILINE)
+    for folder in (*folders, *TASK_LIBRARIES):
+        if package := _package_name(files, f"{folder}/{PROJECT_FILE}"):
+            blockers += _dependents(edited, package)
+            if PROJECT_FILE in edited:
+                edited[PROJECT_FILE] = _without_member(edited[PROJECT_FILE], folder, package)
+
+    patterns = [re.escape(path) + r"(?![\w-])" for path in TASK_PLATFORM_PATHS if "/" in path]
+    if folders:
+        patterns += [rf"tasks/(?:{names})(?![\w-])", rf"(?:{names})/"]
+    # The lock file is made again from the project files.
+    searched = {path: text for path, text in edited.items() if path != LOCK_FILE}
+    blockers += _references(searched, rf"(?<![\w-])(?:{'|'.join(patterns)})")
+    if blockers:
+        raise RefusedError(blockers)
+
+    edited[TASK_REGISTRY] = _edit_yaml(
+        edited[TASK_REGISTRY], lambda data: data.update({"tasks": {}})
+    )
+    writes = {path: text for path, text in edited.items() if text != files[path]}
+    return _with_codeowners(files, writes, removes)
 
 
 def plan_delete_task(files: Snapshot, slug: str) -> Plan:

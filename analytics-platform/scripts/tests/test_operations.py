@@ -304,6 +304,107 @@ def test_clearing_twice_is_refused(demo: dict[str, str]) -> None:
     assert "already cleared" in refusal(lambda: operations.plan_clear_demo(result))
 
 
+@pytest.fixture
+def shipped(snapshot: dict[str, str]) -> dict[str, str]:
+    """The demo with its tasks, platform files that serve them and marked parts."""
+    snapshot = {path: text for path, text in snapshot.items() if "alpha" not in path.split("/")}
+    domains = snapshot["domains/registry.yml"]
+    snapshot["domains/registry.yml"] = domains[: domains.index("  alpha:")]
+    onboard = operations.plan_onboard_domain(snapshot, operations.DEMO_DOMAIN, **BETA)
+    files = apply(snapshot, onboard)
+    library = operations.TASK_LIBRARIES[0]
+    files[f"{library}/pyproject.toml"] = '[project]\nname = "task-library"\n'
+    files["apps/pyproject.toml"] = (
+        '[project]\nname = "screen-apps"\ndependencies = ["task-library"]\n'
+    )
+    files["pyproject.toml"] = (
+        '[project]\nname = "workspace"\n\n'
+        f'[tool.uv.workspace]\nmembers = [\n    "{library}",\n    "apps",\n    "kept",\n]\n'
+    )
+    files["analytics-platform/kept/pyproject.toml"] = '[project]\nname = "kept"\n'
+    files["uv.lock"] = f'source = {{ editable = "{library}" }}\n'
+    files["README.md"] = (
+        "| Folder | Work |\n|---|---|\n| [`apps/`](apps/README.md) | Apps |\n"
+        "| [`domains/`](domains/registry.yml) | Domains |\n\n"
+        "<!-- tasks:begin -->\nOpen apps/screens.\n\n<!-- tasks:end -->\nStays.\n"
+    )
+    return files
+
+
+def test_clearing_tasks_leaves_an_empty_valid_base(shipped: dict[str, str]) -> None:
+    """Tasks, what serves them and marked parts go; the rest of shared files stays."""
+    result = apply(shipped, operations.plan_clear_demo_and_tasks(shipped))
+
+    assert operations.validate(result) == []
+    registry, _ = operations.parse_registry(result)
+    assert not registry.tasks
+    assert set(registry.domains) == {"master"}
+    tops = {path.split("/")[0] for path in result}
+    assert not tops & {"reports", "apps", "loads"}
+    assert [path for path in result if path.startswith("tasks/")] == ["tasks/registry.yml"]
+    assert "domains/master/README.md" in result
+    assert result["README.md"] == (
+        "| Folder | Work |\n|---|---|\n| [`domains/`](domains/registry.yml) | Domains |\n\nStays.\n"
+    )
+    project = result["pyproject.toml"]
+    assert '"kept"' in project
+    assert '"apps"' not in project
+    assert operations.TASK_LIBRARIES[0] not in project
+
+
+def test_tasks_can_be_added_after_clearing_them_all(shipped: dict[str, str]) -> None:
+    """The first new entry is laid out like any other, not on one line."""
+    files = apply(shipped, operations.plan_clear_demo_and_tasks(shipped))
+
+    details = {"description": "New.", "domain_folders": ["."], "exists": False}
+    files = apply(files, operations.plan_onboard_task(files, "fresh", **details))
+
+    assert operations.validate(files) == []
+    assert "tasks:\n  fresh:\n    domain_folders:\n      - .\n" in files["tasks/registry.yml"]
+
+
+def test_clearing_tasks_includes_ones_someone_added(shipped: dict[str, str]) -> None:
+    """All means all; the preview lists them."""
+    details = {"description": "Own.", "domain_folders": ["."], "exists": False}
+    files = apply(shipped, operations.plan_onboard_task(shipped, "own-task", **details))
+
+    assert "own-task" in operations.plan_clear_demo_and_tasks(files).removes
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "reason"),
+    [
+        ("notes.md", "see apps/screens", "notes.md:1: refers to apps/"),
+        ("notes.md", "see tasks/apps", "notes.md:1: refers to tasks/apps"),
+        ("notes.md", operations.TASK_LIBRARIES[0], "notes.md:1: refers to "),
+        ("notes.md", "# tasks:begin", "notes.md: line 1: tasks:begin is never ended"),
+        (
+            "analytics-platform/kept/pyproject.toml",
+            '[project]\nname = "kept"\ndependencies = ["screen-apps"]\n',
+            "depends on screen-apps",
+        ),
+    ],
+)
+def test_clearing_tasks_is_refused_while_something_kept_needs_them(
+    shipped: dict[str, str], path: str, text: str, reason: str
+) -> None:
+    """An unmarked reference stops it and is named."""
+    shipped[path] = text
+
+    assert reason in refusal(lambda: operations.plan_clear_demo_and_tasks(shipped))
+
+
+def test_clearing_tasks_is_refused_with_another_domain_or_twice(
+    shipped: dict[str, str], demo: dict[str, str]
+) -> None:
+    """Either means the repository is in use."""
+    assert "'alpha' is registered" in refusal(lambda: operations.plan_clear_demo_and_tasks(demo))
+
+    cleared = apply(shipped, operations.plan_clear_demo(shipped))
+
+    assert "already cleared" in refusal(lambda: operations.plan_clear_demo_and_tasks(cleared))
+
+
 ROOT_PROJECT = """\
 [project]
 name = "workspace"
