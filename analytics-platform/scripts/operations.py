@@ -6,6 +6,7 @@ or raises ``RefusedError`` before anything has been touched.
 
 import io
 import re
+from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import PurePosixPath
@@ -36,6 +37,8 @@ from tomlkit.exceptions import TOMLKitError
 
 PROJECT_FILE = "pyproject.toml"
 LOCK_FILE = "uv.lock"
+# Folders that tools fill and can fill again, so their files are not worth naming one by one.
+REBUILT_FOLDERS = frozenset({"__pycache__", "node_modules"})
 README = "README.md"
 REGENERATE = "uv run python analytics-platform/scripts/manage.py codeowners"
 # The example business domain that ships with the repository.
@@ -113,6 +116,31 @@ def read_records(
             records[owner], found = parse_record(path, files[path])
             problems += found
     return records, problems
+
+
+def removal_lines(found: Mapping[str, bool]) -> list[str]:
+    """Describe files about to be removed, so that work which would be lost stands out.
+
+    Args:
+        found: Whether git could restore each file, by path.
+
+    Returns:
+        One line per file, except that untracked files in a folder a tool can rebuild share one.
+    """
+    rebuilt: Counter[str] = Counter()
+    lines = {}
+    for path, restorable in found.items():
+        parts = path.split("/")
+        depth = next((i for i, part in enumerate(parts[:-1], 1) if part in REBUILT_FOLDERS), None)
+        if restorable or depth is None:
+            lines[path] = path + ("" if restorable else "  (cannot be restored from git)")
+        else:
+            folder = "/".join(parts[:depth]) + "/"
+            rebuilt[folder] += 1
+            lines[folder] = (
+                f"{folder}  ({rebuilt[folder]} file(s) that can be installed or built again)"
+            )
+    return list(lines.values())
 
 
 def plan_codeowners(files: Snapshot) -> Plan:

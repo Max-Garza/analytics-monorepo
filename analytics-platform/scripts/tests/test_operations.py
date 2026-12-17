@@ -56,6 +56,29 @@ def test_validate_reports_stale_code_owners(synced: dict[str, str]) -> None:
     assert operations.validate(apply(synced, operations.plan_codeowners(synced))) == []
 
 
+def test_removal_lines_gather_only_what_can_be_rebuilt() -> None:
+    """Untracked files are named one by one unless a tool put them there."""
+    found = {
+        "apps/__pycache__/a.pyc": False,
+        "apps/node_modules/x/index.js": False,
+        "apps/node_modules/x/node_modules/y/index.js": False,
+        "apps/node_modules/patched.js": True,
+        "apps/node_modules.md": False,
+        "apps/notes.local": False,
+        "apps/page.sql": True,
+    }
+
+    assert operations.removal_lines(found) == [
+        "apps/__pycache__/  (1 file(s) that can be installed or built again)",
+        "apps/node_modules/  (2 file(s) that can be installed or built again)",
+        "apps/node_modules/patched.js",
+        "apps/node_modules.md  (cannot be restored from git)",
+        "apps/notes.local  (cannot be restored from git)",
+        "apps/page.sql",
+    ]
+    assert operations.removal_lines({}) == []
+
+
 @pytest.mark.parametrize("plan", [operations.plan_sync, operations.plan_codeowners])
 def test_bad_ownership_file_stops_changes(plan: Callable, synced: dict[str, str]) -> None:
     """A dependency that cannot be read must not be silently dropped."""

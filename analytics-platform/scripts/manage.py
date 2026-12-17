@@ -135,8 +135,8 @@ def run(args: argparse.Namespace, root: Path) -> int:
     preview = getattr(args, "action", None) in ("delete", "clear") and not args.yes
     if plan.removes:
         print("Would remove:" if preview else "Removing:")
-        for path, restorable in repository.files_to_remove(root, plan.removes).items():
-            print(f"  {path}" + ("" if restorable else "  (cannot be restored from git)"))
+        for line in operations.removal_lines(repository.files_to_remove(root, plan.removes)):
+            print(f"  {line}")
     for path in plan.writes:
         print(f"{'Would write' if preview else 'Writing'} {path}")
     if preview:
