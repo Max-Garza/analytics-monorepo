@@ -156,6 +156,34 @@ def test_clear_demo_previews_then_applies(repo: Path, capsys: pytest.CaptureFixt
     assert run(repo, "demo", "clear", "--yes") == 1
 
 
+def test_clear_demo_with_tasks_previews_then_applies(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The option reaches the larger plan, changes nothing without --yes and says what is next."""
+    onboard = ("domain", "onboard", "hr", "--name", "People", "--description", "Demo")
+    owners = ("--business-owner", "Lead", "A Person", "a@example.com", "--code-owner", "@people")
+    assert run(repo, *onboard, *owners) == 0
+    before = contents(repo)
+
+    assert run(repo, "demo", "clear", "--tasks", "--yes") == 1
+    assert contents(repo) == before
+    assert "'alpha' is registered" in capsys.readouterr().err
+
+    assert run(repo, "domain", "delete", "alpha", "--yes") == 0
+    before = contents(repo)
+    capsys.readouterr()
+    assert run(repo, "demo", "clear", "--tasks") == 0
+    assert contents(repo) == before
+    preview = capsys.readouterr().out
+    assert "  reports/README.md" in preview
+    assert "uv lock" not in preview
+
+    assert run(repo, "demo", "clear", "--tasks", "--yes") == 0
+    assert "uv lock" in capsys.readouterr().out
+    assert run(repo, "validate") == 0
+    assert not (repo / "reports").exists()
+
+
 def test_reports_a_git_failure(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Outside a git repository the failure is explicit."""
     assert manage.main(["--root", str(tmp_path), "validate"]) == 1

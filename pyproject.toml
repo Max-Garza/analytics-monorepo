@@ -72,9 +72,11 @@ convention = "google"
 dialect = "duckdb"
 max_line_length = 100
 
+# tasks:begin
 [tool.sqlfluff.templater.jinja]
 load_macros_from_path = "data-modeling/macros"
 
+# tasks:end
 [tool.pytest.ini_options]
 # importlib mode lets different tasks reuse test file names.
 addopts = ["--import-mode=importlib", "--strict-markers"]

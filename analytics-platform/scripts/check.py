@@ -35,11 +35,14 @@ FILE_GATES = (
     Gate("yamllint", ("yamllint", "--strict", ".")),
     Gate("pytest", ("pytest",), ok_codes=(0, PYTEST_NO_TESTS_COLLECTED)),
 )
+GATES = FILE_GATES
+# tasks:begin
 # Last, as it takes longest. It needs Node.js as well as Python.
 PIPELINE_GATE = Gate(
     "pipeline", ("analytics-platform/scripts/pipeline.py", "verify"), python_options=()
 )
 GATES = (*FILE_GATES, PIPELINE_GATE)
+# tasks:end
 
 Runner = Callable[[Sequence[str], Path], int]
 

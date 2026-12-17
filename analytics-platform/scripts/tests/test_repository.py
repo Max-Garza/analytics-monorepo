@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import check
 import documents
 import manage
 import operations
@@ -53,6 +54,8 @@ def test_a_dependent_domain_protects_another_and_can_be_removed_again(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Scale a copy of the repository by two domains, one depending on the other, then undo it."""
+    if not operations.parse_registry(repository.read_snapshot(ROOT))[0].locations():
+        pytest.skip("no task is organized by domain")
     _copy_repository(tmp_path)
 
     def run(*args: str) -> int:
@@ -88,6 +91,25 @@ def test_a_dependent_domain_protects_another_and_can_be_removed_again(
     assert _contents(tmp_path) == before
 
 
+def _generator(root: Path) -> dict[str, bytes]:
+    """Return the files of the data generator."""
+    files = _contents(root)
+    return {name: files[name] for name in files if name.startswith("_data-generation/")}
+
+
+def _fingerprint(root: Path) -> str:
+    """Return the digest of a small data set made by the generator in this copy."""
+    code = "from data_generation.build import build, digest; print(digest(build(scale=0.05)))"
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=root,
+        env={**os.environ, "PYTHONPATH": str(root / "_data-generation" / "src")},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
 def test_the_demo_can_be_cleared_and_the_data_generated_again(tmp_path: Path) -> None:
     """Clear a copy of the repository, then run its untouched generator."""
     demo = operations.DEMO_DOMAIN
@@ -95,22 +117,7 @@ def test_the_demo_can_be_cleared_and_the_data_generated_again(tmp_path: Path) ->
         pytest.skip("the demo has been cleared")
     _copy_repository(tmp_path)
 
-    def generator(root: Path) -> dict[str, bytes]:
-        files = _contents(root)
-        return {name: files[name] for name in files if name.startswith("_data-generation/")}
-
-    def fingerprint(root: Path) -> str:
-        code = "from data_generation.build import build, digest; print(digest(build(scale=0.05)))"
-        return subprocess.run(
-            [sys.executable, "-c", code],
-            cwd=root,
-            env={**os.environ, "PYTHONPATH": str(root / "_data-generation" / "src")},
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-
-    before, data = generator(tmp_path), fingerprint(tmp_path)
+    before, data = _generator(tmp_path), _fingerprint(tmp_path)
     registry, _ = operations.parse_registry(repository.read_snapshot(tmp_path))
     demo_folders = operations.DEMO_PATHS
     listed = [
@@ -141,5 +148,32 @@ def test_the_demo_can_be_cleared_and_the_data_generated_again(tmp_path: Path) ->
         for name, text in files.items()
         if name.endswith(".md") and re.search(r"\]\([^)]*_example-sops", text)
     ]
-    assert generator(tmp_path) == before
-    assert fingerprint(tmp_path) == data
+    assert _generator(tmp_path) == before
+    assert _fingerprint(tmp_path) == data
+
+
+def test_the_tasks_can_be_cleared_with_the_demo(tmp_path: Path) -> None:
+    """Clear a copy with its tasks: what is left is valid, well formed and names nothing gone."""
+    registry, _ = operations.parse_registry(repository.read_snapshot(ROOT))
+    if operations.DEMO_DOMAIN not in registry.domains:
+        pytest.skip("the demo has been cleared")
+    _copy_repository(tmp_path)
+    before, data = _generator(tmp_path), _fingerprint(tmp_path)
+
+    assert manage.main(["--root", str(tmp_path), "demo", "clear", "--tasks", "--yes"]) == 0
+
+    files = repository.read_snapshot(tmp_path)
+    assert operations.validate(files) == []
+    gone = (*registry.tasks, *operations.TASK_PLATFORM_PATHS)
+    assert not [path for path in gone if (tmp_path / path).exists()]
+    modules = [Path(path).stem for path in operations.TASK_PLATFORM_PATHS if path.endswith(".py")]
+    modules += [Path(path).name for path in operations.TASK_LIBRARIES]
+    imports = re.compile(rf"^\s*(?:import|from) (?:{'|'.join(modules)})\b", re.MULTILINE)
+    assert not [name for name, text in files.items() if imports.search(text)]
+    links = re.findall(r"\]\(([^)#:]+)(?:#[^)]*)?\)", files["README.md"])
+    assert not [link for link in links if not (tmp_path / link).exists()]
+    # The test gate needs the copy's own environment, which CI makes.
+    static = [gate for gate in check.FILE_GATES if gate.name != "pytest"]
+    assert check.run_gates(static, tmp_path) == []
+    assert _generator(tmp_path) == before
+    assert _fingerprint(tmp_path) == data

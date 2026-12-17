@@ -62,6 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
     clear = demo_actions.add_parser(
         "clear", help="remove the demo and reset master; lists only, without --yes"
     )
+    clear.add_argument(
+        "--tasks", action="store_true", help="also remove every task and what only serves them"
+    )
     clear.add_argument("--yes", action="store_true", help="apply it")
 
     for actions in (domain_actions, task_actions):
@@ -82,6 +85,8 @@ def plan_for(args: argparse.Namespace, root: Path, files: dict[str, str]) -> ope
     if args.command == "codeowners":
         return operations.plan_codeowners(files)
     if args.command == "demo":
+        if args.tasks:
+            return operations.plan_clear_demo_and_tasks(files)
         return operations.plan_clear_demo(files)
     if args.action == "delete":
         delete = (
@@ -130,14 +135,16 @@ def run(args: argparse.Namespace, root: Path) -> int:
     preview = getattr(args, "action", None) in ("delete", "clear") and not args.yes
     if plan.removes:
         print("Would remove:" if preview else "Removing:")
-        for path, restorable in repository.files_to_remove(root, plan.removes).items():
-            print(f"  {path}" + ("" if restorable else "  (cannot be restored from git)"))
+        for line in operations.removal_lines(repository.files_to_remove(root, plan.removes)):
+            print(f"  {line}")
     for path in plan.writes:
         print(f"{'Would write' if preview else 'Writing'} {path}")
     if preview:
         print("Nothing changed. Run again with --yes to apply.")
     elif plan.writes or plan.removes:
         repository.apply_plan(plan, root)
+        if getattr(args, "tasks", False):
+            print("Now run 'uv lock' and 'uv sync'.")
     else:
         print("Nothing to change.")
     return 0

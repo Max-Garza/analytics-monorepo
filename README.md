@@ -3,10 +3,14 @@
 A demonstration of how to structure and scale an analytics monorepo. The demo is deliberately
 small: the structure is the point, and your warehouse and tools will probably differ.
 
+<!-- tasks:begin -->
 It follows made-up HR data from source files to shared metrics, then to the work built on them:
 a dashboard, a write tool, an analysis, a data pull, a rule-based risk flag and a spreadsheet
-report. Around that are registries of domains and tasks, scripts that add and remove them, and
-Claude skills that guide the same work.
+report.
+
+<!-- tasks:end -->
+Registries list the domains and tasks, scripts add and remove them, and Claude skills guide the
+same work.
 
 ## Conventions and example tools
 
@@ -42,27 +46,39 @@ Ruff, SQLFluff, yamllint, pytest, pre-commit and GitHub Actions for development.
 
 ## Setup
 
-You need [git](https://git-scm.com/), [`uv`](https://docs.astral.sh/uv/) and
-[Node.js](https://nodejs.org/) 20 or later, which Cube runs on. `uv` installs the right Python
-version itself. No container runtime is needed.
+You need [git](https://git-scm.com/) and [`uv`](https://docs.astral.sh/uv/), which installs the
+right Python version itself. No container runtime is needed.
 
 ```sh
 git clone https://github.com/Max-Garza/analytics-monorepo.git
 cd analytics-monorepo
 uv sync
-npm ci --prefix semantic-modeling
 uv run pre-commit install
-uv run python analytics-platform/scripts/check.py
 ```
 
-Then generate the [source data](_data-generation/README.md) and run the pipeline:
+<!-- tasks:begin -->
+Cube also needs [Node.js](https://nodejs.org/) 20 or later and its own packages:
 
 ```sh
+npm ci --prefix semantic-modeling
+```
+
+<!-- tasks:end -->
+Check that everything works, then generate the [source data](_data-generation/README.md):
+
+```sh
+uv run python analytics-platform/scripts/check.py
 uv run python -m data_generation generate
+```
+
+<!-- tasks:begin -->
+Then run the pipeline:
+
+```sh
 uv run python analytics-platform/scripts/pipeline.py run
 ```
 
-The second command [loads the sources](data-ingestion/README.md), [builds and tests the
+It [loads the sources](data-ingestion/README.md), [builds and tests the
 models](data-modeling/README.md) and, only if all of that succeeds, publishes each mart to
 `data/published/` as Parquet. To query the metrics, [start Cube](semantic-modeling/README.md#run-it):
 
@@ -77,16 +93,21 @@ machine only. For example:
 uv run python -m streamlit run business-intelligence/templates/dashboard/app.py
 ```
 
+<!-- tasks:end -->
 ## Workflow
 
 1. Create a feature branch: `git switch -c <name>`.
 2. Make the change. Follow the
    [engineering standards](analytics-platform/docs/engineering-standards.md).
-3. Run the check command. It also runs the whole pipeline on a small temporary data set,
-   leaving `data/` alone. It changes no source files; `uv run ruff format .` and
+3. Run the check command. It changes no source files; `uv run ruff format .` and
    `uv run ruff check --fix .` fix much of what it reports for Python.
 4. Commit and open a pull request. CI runs the same check command.
 
+<!-- tasks:begin -->
+The check command also runs the whole pipeline on a small temporary data set, leaving `data/`
+alone.
+
+<!-- tasks:end -->
 The local hooks refuse commits on `main` and run the checks, but they can be skipped. What
 actually protects `main` is a GitHub ruleset, applied once by a repository administrator
 with the [`gh`](https://cli.github.com/) CLI:
@@ -185,6 +206,7 @@ editing, deleting and syncing domains and tasks. To run the commands yourself, u
 | `task onboard <slug> --description <text>` | Adds a task; see `--domain-folders` in its `--help` |
 | `task delete <slug>` | Lists what would be removed; add `--yes` to remove it |
 | `demo clear` | Lists what [clearing the demo](#clearing-the-demo) would change; add `--yes` to apply |
+| `demo clear --tasks` | The same, and [every task goes too](#clearing-the-tasks-too) |
 
 Deleting is refused while work elsewhere declares the domain as secondary, a source folder
 declares it as primary, or a file elsewhere mentions one of its paths; the message names each
@@ -213,6 +235,23 @@ The structure, the platform and the data generator are untouched, so you can sti
 demo data. It refuses once `hr` is gone, and while anything it would keep depends on what it
 would remove.
 
+#### Clearing the tasks too
+
+To bring your own tools and kinds of work, add `--tasks`:
+
+```sh
+uv run python analytics-platform/scripts/manage.py demo clear --tasks
+uv run python analytics-platform/scripts/manage.py demo clear --tasks --yes
+uv lock
+uv sync
+```
+
+This also removes every registered task, including any you added, and the scripts, libraries,
+settings and instructions that only serve them. The registries, ownership, checks, Claude skills
+and data generator stay, ready for your first `domain onboard` and `task onboard`. It is for
+starting out: use it instead of `demo clear`, not after it. It refuses while any domain besides
+`hr` and `master` is registered.
+
 ### Copying this structure
 
 A copy gets the files but none of the GitHub settings, so `main` starts unprotected: apply the
@@ -228,6 +267,7 @@ Code owners are listed but their review is not required, because a single mainta
 approve their own pull request. With more than one maintainer, set `require_code_owner_review`
 to `True` in `analytics-platform/scripts/protect_main.py` and run that script again.
 
+<!-- tasks:begin -->
 ## Using the semantic model (suggested, not enforced)
 
 - Prefer Cube for business metrics, so the same number matches everywhere.
@@ -236,6 +276,7 @@ to `True` in `analytics-platform/scripts/protect_main.py` and run that script ag
 - Avoid reading raw or staging tables downstream, except for work like data quality analysis.
 - If Cube controls access to sensitive data, remember that direct reads bypass it.
 
+<!-- tasks:end -->
 ## License
 
 [MIT](LICENSE)

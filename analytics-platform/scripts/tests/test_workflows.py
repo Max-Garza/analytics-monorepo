@@ -85,33 +85,42 @@ def cleared_demo() -> dict:
     return load("cleared-demo.yml")
 
 
-def test_the_cleared_demo_job_starts_like_the_main_check(cleared_demo: dict) -> None:
+@pytest.mark.parametrize("name", ["cleared-demo", "cleared-tasks"])
+def test_the_clearing_jobs_start_like_the_main_check(cleared_demo: dict, name: str) -> None:
     """The setup is repeated, so it must not drift; only the steps in between differ."""
     main_steps = load("check.yml")["jobs"][protect_main.REQUIRED_CHECK]["steps"]
-    [job] = cleared_demo["jobs"].values()
+    job = cleared_demo["jobs"][name]
     setup = len(main_steps) - 1
 
     assert job["steps"][:setup] == main_steps[:setup]
     assert job["steps"][-1] == main_steps[-1]
 
 
-def test_the_cleared_demo_job_applies_the_documented_commands(cleared_demo: dict) -> None:
-    """It clears for real, then adds a domain, with arguments the parser accepts."""
-    [job] = cleared_demo["jobs"].values()
-    runs = [shlex.split(step.get("run", "")) for step in job["steps"]]
+@pytest.mark.parametrize(
+    ("name", "tasks", "added"),
+    [("cleared-demo", False, ["domain"]), ("cleared-tasks", True, ["domain", "task"])],
+)
+def test_the_clearing_jobs_apply_the_documented_commands(
+    cleared_demo: dict, name: str, tasks: bool, added: list[str]
+) -> None:
+    """They clear for real, then start over, with arguments the parser accepts."""
+    runs = [shlex.split(step.get("run", "")) for step in cleared_demo["jobs"][name]["steps"]]
     script = "analytics-platform/scripts/manage.py"
-    clear, onboard = (
+    clear, *onboards = (
         manage.build_parser().parse_args(words[words.index(script) + 1 :])
         for words in runs
         if script in words
     )
 
     assert (clear.command, clear.action, clear.yes) == ("demo", "clear", True)
-    assert (onboard.command, onboard.action) == ("domain", "onboard")
+    assert clear.tasks is tasks
+    assert [(item.command, item.action) for item in onboards] == [
+        (kind, "onboard") for kind in added
+    ]
 
 
-def test_the_cleared_demo_job_is_read_only_and_cannot_hide_a_failure(cleared_demo: dict) -> None:
-    """It runs on every pull request and never stands in for the required check."""
+def test_the_clearing_jobs_are_read_only_and_cannot_hide_a_failure(cleared_demo: dict) -> None:
+    """They run on every pull request and never stand in for the required check."""
     assert cleared_demo["on"] == {"pull_request": {"branches": ["main"]}}
     assert cleared_demo["permissions"] == {"contents": "read"}
     assert protect_main.REQUIRED_CHECK not in cleared_demo["jobs"]
