@@ -3,10 +3,10 @@
 A demonstration of how to structure and scale an analytics monorepo. The demo is deliberately
 small: the structure is the point, and your warehouse and tools will probably differ.
 
-It is being built in stages. So far it has the layout, the engineering foundation, the domain
-and task registries, the synthetic source data, the pipeline from that data to shared metrics,
-templates for Streamlit apps and a first write tool; dashboards, analyses and other consumers
-are still to come.
+It follows made-up HR data from source files to shared metrics, then to the work built on them:
+a dashboard, a write tool, an analysis, a data pull, a rule-based risk flag and a spreadsheet
+report. Around that are registries of domains and tasks, scripts that add and remove them, and
+Claude skills that guide the same work.
 
 ## Conventions and example tools
 
@@ -196,7 +196,8 @@ another project depends on its package. Run `uv lock` afterwards.
 
 ### Clearing the demo
 
-To start your own repository from this one:
+To start your own repository from this one, choose **Use this template** on GitHub, clone the
+result and follow the [setup](#setup) from `uv sync`. On a feature branch, clear the demo:
 
 ```sh
 uv run python analytics-platform/scripts/manage.py demo clear
@@ -212,6 +213,9 @@ demo data. It refuses once `hr` is gone, and while anything it would keep depend
 would remove.
 
 ### Copying this structure
+
+A copy gets the files but none of the GitHub settings, so `main` starts unprotected: apply the
+ruleset as described under [Workflow](#workflow).
 
 Replace the handles in `domains/registry.yml` with your own and run `codeowners`: GitHub
 ignores owners who have no access to the repository.
@@ -230,3 +234,7 @@ to `True` in `analytics-platform/scripts/protect_main.py` and run that script ag
   training data and bulk extracts.
 - Avoid reading raw or staging tables downstream, except for work like data quality analysis.
 - If Cube controls access to sensitive data, remember that direct reads bypass it.
+
+## License
+
+[MIT](LICENSE)

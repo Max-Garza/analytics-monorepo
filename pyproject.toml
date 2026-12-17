@@ -3,6 +3,7 @@ name = "analytics-monorepo"
 version = "0.1.0"
 description = "Demonstrates how to structure and scale an analytics monorepo."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = []
 
